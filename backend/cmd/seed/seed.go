@@ -163,6 +163,15 @@ func seed(ctx context.Context, tx pgx.Tx, q *store.Queries, p *plan, o Options, 
 		accounts[a.key] = id
 	}
 
+	// Savings and Investments came with the household; their history starts with the rest.
+	system, err := q.SeedSystemAccounts(ctx, store.SeedSystemAccountsParams{HouseholdID: hh, OpeningBalanceOn: start})
+	if err != nil {
+		return fmt.Errorf("set up Savings and Investments: %w", err)
+	}
+	for _, a := range system {
+		accounts[*a.SystemKey] = a.ID
+	}
+
 	cats, err := q.SeedCategories(ctx, hh)
 	if err != nil {
 		return err
@@ -222,6 +231,14 @@ func seed(ctx context.Context, tx pgx.Tx, q *store.Queries, p *plan, o Options, 
 		}); err != nil {
 			return fmt.Errorf("insert transfer: %w", err)
 		}
+	}
+
+	// What the investments were worth at the end of last month: 450 lei still in, up 8 %.
+	if _, err := q.LedgerRecordValuation(ctx, store.LedgerRecordValuationParams{
+		HouseholdID: hh, AccountID: accounts[acctInvest], Currency: "RON", ValueMinor: 48600,
+		ValuedOn: p.cur.First().AddDate(0, 0, -1), CreatedBy: user,
+	}); err != nil {
+		return fmt.Errorf("record investments value: %w", err)
 	}
 
 	// Opening balances (on the first day of the history) chosen so today's balances

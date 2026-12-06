@@ -16,6 +16,7 @@ import {
 } from '@/components/ui'
 import { ApiError, useAccounts, useCategories, useCurrencies, type Subscription } from '@/lib/api/queries'
 import { formatDue, formatShortDate, parseAmount, toAmountInput, useRegion } from '@/lib/format'
+import { isSystemAccount } from '@/lib/system-accounts'
 
 import { intervalLabel, maxInterval, repeatText, type Frequency } from './subscription-text'
 import { useSubscriptionMutations } from './useSubscriptionMutations'
@@ -67,7 +68,12 @@ export function SubscriptionSheet({ open, onOpenChange, subscription: sub, today
   const nameRef = useRef<HTMLInputElement>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const activeAccounts = useMemo(() => (accounts.data?.items ?? []).filter((a) => !a.archived), [accounts.data])
+  // Savings and Investments take transfers only (kept for a subscription already on one).
+  const subAccountId = sub?.account.id
+  const activeAccounts = useMemo(
+    () => (accounts.data?.items ?? []).filter((a) => !a.archived && (!isSystemAccount(a) || a.id === subAccountId)),
+    [accounts.data, subAccountId],
+  )
   const allCategories = useMemo(() => categories.data ?? [], [categories.data])
 
   const initial = useMemo<FormState>(() => {

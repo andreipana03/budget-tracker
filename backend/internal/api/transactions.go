@@ -363,9 +363,14 @@ func ledgerPickCategory(ctx context.Context, q *store.Queries, household, id uui
 	return c, nil
 }
 
-// ledgerPickAccount loads an account for a transaction or subscription.
+// ledgerPickAccount loads an account for a transaction or subscription. Savings and
+// Investments take transfers only.
 func ledgerPickAccount(ctx context.Context, q *store.Queries, household, id uuid.UUID, keep bool, errs *[]apierr.FieldError) (store.Account, error) {
-	return ledgerPickAccountAs(ctx, q, household, id, "accountId", keep, errs)
+	a, err := ledgerPickAccountAs(ctx, q, household, id, "accountId", keep, errs)
+	if err == nil {
+		pickTransfersOnly(a, "accountId", keep, errs)
+	}
+	return a, err
 }
 
 // ledgerPickAccountAs loads an account, reporting problems on `field`. keep allows an

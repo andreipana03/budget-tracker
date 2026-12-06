@@ -166,7 +166,42 @@ VALUES ('00000000-0000-7000-8000-00000000a002', '00000000-0000-7000-8000-0000000
         '00000000-0000-7000-8000-00000000a102', 'EUR', 9950, '2026-11-04');
 SELECT pg_temp.expect('a lei → € exchange moves both balances in their own currency',
     (SELECT array_agg(balance_minor ORDER BY currency) = ARRAY[9950::bigint, -56230::bigint]
-       FROM account_balances WHERE household_id = '00000000-0000-7000-8000-00000000a002'));
+       FROM account_balances
+      WHERE account_id IN ('00000000-0000-7000-8000-00000000a101', '00000000-0000-7000-8000-00000000a102')));
+
+-- Savings and Investments (00013) --------------------------------------------------------
+SELECT pg_temp.expect('every household starts with one Savings and one Investments account, outside the total',
+    (SELECT count(*) = 2 AND bool_and(NOT include_in_total)
+            AND count(*) FILTER (WHERE system_key = 'savings' AND type = 'savings') = 1
+            AND count(*) FILTER (WHERE system_key = 'investments' AND type = 'investment') = 1
+       FROM accounts WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key IS NOT NULL));
+SELECT pg_temp.expect_error('a household has only one Investments account',
+    $$INSERT INTO accounts (household_id, name, type, currency, system_key)
+      VALUES ('00000000-0000-7000-8000-00000000a002', 'Broker 2', 'investment', 'RON', 'investments')$$, '23505');
+SELECT pg_temp.expect_error('only the Investments account has the investment type',
+    $$INSERT INTO accounts (household_id, name, type, currency)
+      VALUES ('00000000-0000-7000-8000-00000000a002', 'Broker 2', 'investment', 'RON')$$, '23514');
+SELECT pg_temp.expect_error('the system key matches the type',
+    $$UPDATE accounts SET type = 'bank'
+       WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key = 'savings'$$, '23514');
+INSERT INTO investment_valuations (household_id, account_id, currency, value_minor, valued_on)
+SELECT household_id, id, currency, 120000, '2026-11-30' FROM accounts
+ WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key = 'investments';
+SELECT pg_temp.expect_error('one investments value per day',
+    $$INSERT INTO investment_valuations (household_id, account_id, currency, value_minor, valued_on)
+      SELECT household_id, id, currency, 1, '2026-11-30' FROM accounts
+       WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key = 'investments'$$, '23505');
+SELECT pg_temp.expect_error('an investments value is never negative',
+    $$INSERT INTO investment_valuations (household_id, account_id, currency, value_minor, valued_on)
+      SELECT household_id, id, currency, -1, '2026-12-01' FROM accounts
+       WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key = 'investments'$$, '23514');
+SELECT pg_temp.expect_error('an investments value stays in its household and the account''s currency',
+    $$INSERT INTO investment_valuations (household_id, account_id, currency, value_minor, valued_on)
+      SELECT '00000000-0000-7000-8000-00000000b002', id, currency, 1, '2026-12-01' FROM accounts
+       WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND system_key = 'investments'$$, '23503');
+SELECT pg_temp.expect('investments values get sync versions',
+    (SELECT row_version > 0 FROM investment_valuations
+      WHERE household_id = '00000000-0000-7000-8000-00000000a002'));
 
 -- Budgets --------------------------------------------------------------------------------
 SELECT pg_temp.expect_error('income categories can''t have a budget',
@@ -207,13 +242,15 @@ SELECT pg_temp.expect('every change takes the household''s next sync version',
              UNION ALL SELECT row_version FROM categories WHERE household_id = '00000000-0000-7000-8000-00000000a002'
              UNION ALL SELECT row_version FROM budgets WHERE household_id = '00000000-0000-7000-8000-00000000a002'
              UNION ALL SELECT row_version FROM transfers WHERE household_id = '00000000-0000-7000-8000-00000000a002'
-             UNION ALL SELECT row_version FROM accounts WHERE household_id = '00000000-0000-7000-8000-00000000a002') s));
+             UNION ALL SELECT row_version FROM accounts WHERE household_id = '00000000-0000-7000-8000-00000000a002'
+             UNION ALL SELECT row_version FROM investment_valuations WHERE household_id = '00000000-0000-7000-8000-00000000a002') s));
 CREATE TEMP TABLE before_delete AS SELECT row_version FROM transactions WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND title = 'Lidl';
 UPDATE transactions SET deleted_at = now() WHERE household_id = '00000000-0000-7000-8000-00000000a002' AND title = 'Lidl';
 SELECT pg_temp.expect('a soft delete gets a new sync version, so other devices learn about it',
     (SELECT t.row_version > b.row_version FROM transactions t, before_delete b WHERE t.household_id = '00000000-0000-7000-8000-00000000a002' AND t.title = 'Lidl'));
 SELECT pg_temp.expect('households don''t share version counters',
-    (SELECT change_seq FROM households WHERE id = '00000000-0000-7000-8000-00000000b002') = 14);
+    -- 13 default categories + Savings + Investments + BT Card.
+    (SELECT change_seq FROM households WHERE id = '00000000-0000-7000-8000-00000000b002') = 16);
 
 -- Usernames ------------------------------------------------------------------------------
 SELECT pg_temp.expect('a user without a username gets one from their email',

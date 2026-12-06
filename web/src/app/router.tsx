@@ -19,6 +19,7 @@ const appRoutes: RouteObject[] = [
   { path: 'budgets', lazy: async () => ({ Component: await loadTabPage('budgets') }) },
   { path: 'budgets/:categoryId', lazy: async () => ({ Component: (await import('@/features/budgets/CategoryDetailPage')).CategoryDetailPage }) },
   { path: 'insights', lazy: async () => ({ Component: await loadTabPage('insights') }) },
+  { path: 'investments', lazy: async () => ({ Component: (await import('@/features/investments/InvestmentsPage')).InvestmentsPage }) },
   { path: 'subscriptions', lazy: async () => ({ Component: (await import('@/features/subscriptions/SubscriptionsPage')).SubscriptionsPage }) },
   { path: 'settings/*', lazy: async () => ({ Component: (await import('@/features/settings/SettingsPage')).SettingsPage }) },
   { path: 'status', lazy: async () => ({ Component: (await import('@/features/health/HealthPage')).HealthPage }) },

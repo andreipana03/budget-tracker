@@ -4,6 +4,7 @@ import { useState } from 'react'
 import {
   Button,
   ConfirmDialog,
+  DetailRow,
   Icon,
   List,
   ResponsiveSheet,
@@ -21,7 +22,7 @@ import { cn } from '@/lib/utils'
 
 import { ActionRow, DateRow, Groups, ListError, NativeSelectRow } from './parts'
 import { useResetOnOpen } from './use-reset-on-open'
-import { ACCOUNT_TYPES, parseSignedAmount, signedAmountInput, type AccountType } from './settings-logic'
+import { accountType, parseSignedAmount, pickableAccountTypes, signedAmountInput, type AccountType } from './settings-logic'
 import { refetchLatest, useDeleteAccount, useSaveAccount } from './useSettings'
 
 interface Draft {
@@ -51,6 +52,8 @@ function draftFrom(account: Account | null, homeCurrency: string, today: string,
 /**
  * Add / edit an account: Name, Type, Currency (locked once it has history), Opening
  * Balance + date, Include in Total. Delete archives instead when there's history.
+ * Savings and Investments (predefined) keep their type and are archived, never
+ * deleted; for Investments the opening balance is what was already invested.
  */
 export function AccountSheet({
   open,
@@ -88,6 +91,9 @@ export function AccountSheet({
   })
 
   const editing = base !== null
+  const system = base?.systemKey != null
+  const investment = draft.type === 'investment'
+  const typeChoices = pickableAccountTypes(base?.type)
   const initial = draftFrom(base, homeCurrency, today, region)
   const dirty = JSON.stringify(initial) !== JSON.stringify(draft)
   const openingMinor = parseSignedAmount(draft.opening, draft.currency)
@@ -145,7 +151,9 @@ export function AccountSheet({
     remove.mutate(base.id, {
       onSuccess: (result) => {
         onOpenChange(false)
-        toast.show({ title: result.outcome === 'archived' ? 'Account archived (it has history)' : 'Account deleted' })
+        toast.show({
+          title: system ? 'Account archived' : result.outcome === 'archived' ? 'Account archived (it has history)' : 'Account deleted',
+        })
       },
       onError: (e) => setErrors({ form: errorMessage(e) }),
     })
@@ -200,7 +208,7 @@ export function AccountSheet({
         footerLeading={
           editing && !base?.archived ? (
             <Button variant="destructive" onClick={() => setConfirmDelete(true)} className="lg:rounded-[8px] lg:px-4">
-              Delete Account
+              {system ? 'Archive Account' : 'Delete Account'}
             </Button>
           ) : undefined
         }
@@ -228,29 +236,47 @@ export function AccountSheet({
               {errors.name && <ListError>{errors.name}</ListError>}
             </div>
 
-            <List className="p-2">
-              <div role="radiogroup" aria-label="Type" className="grid grid-cols-5 gap-1">
-                {ACCOUNT_TYPES.map((t) => {
-                  const selected = draft.type === t.value
-                  return (
-                    <button
-                      key={t.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => set('type', t.value)}
-                      className={cn(
-                        'flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[14px] px-0.5 py-2 text-caption-1 hover:bg-fill-4',
-                        selected ? 'bg-tint-soft font-semibold text-tint-text hover:bg-tint-soft' : 'text-label',
-                      )}
-                    >
-                      <Icon name={t.icon} weight={selected ? 'fill' : 'regular'} className="text-[24px] lg:text-[20px]" />
-                      <span className="text-center leading-tight">{t.label}</span>
-                    </button>
-                  )
-                })}
+            {system ? (
+              <div>
+                <List>
+                  <DetailRow label="Type" value={accountType(draft.type).label} accessory="none" />
+                </List>
+                <SectionFooter>
+                  {investment
+                    ? 'Money moves in and out with Transfer. What you put in and what you take out are counted apart.'
+                    : 'Money moves in and out with Transfer.'}
+                </SectionFooter>
               </div>
-            </List>
+            ) : (
+              <List className="p-2">
+                <div
+                  role="radiogroup"
+                  aria-label="Type"
+                  className="grid gap-1"
+                  style={{ gridTemplateColumns: `repeat(${typeChoices.length}, minmax(0, 1fr))` }}
+                >
+                  {typeChoices.map((t) => {
+                    const selected = draft.type === t.value
+                    return (
+                      <button
+                        key={t.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => set('type', t.value)}
+                        className={cn(
+                          'flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[14px] px-0.5 py-2 text-caption-1 hover:bg-fill-4',
+                          selected ? 'bg-tint-soft font-semibold text-tint-text hover:bg-tint-soft' : 'text-label',
+                        )}
+                      >
+                        <Icon name={t.icon} weight={selected ? 'fill' : 'regular'} className="text-[24px] lg:text-[20px]" />
+                        <span className="text-center leading-tight">{t.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </List>
+            )}
 
             <div>
               <List>
@@ -263,20 +289,22 @@ export function AccountSheet({
                 />
                 <div className={cn(rowClasses({ hasLeading: false }), 'cursor-text')}>
                   <label htmlFor="account-opening" className="flex-none text-body">
-                    Opening Balance
+                    {investment ? 'Already Invested' : 'Opening Balance'}
                   </label>
                   <span className="min-w-0 flex-1" />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      set('opening', negative ? draft.opening.trim().slice(1) : `-${draft.opening.trim()}`)
-                    }
-                    aria-label={negative ? 'Make Positive' : 'Make Negative'}
-                    aria-pressed={negative}
-                    className="-my-1.5 grid h-8 min-w-8 place-items-center rounded-full bg-fill-3 px-2 text-subhead font-semibold text-label-2"
-                  >
-                    ±
-                  </button>
+                  {!investment && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        set('opening', negative ? draft.opening.trim().slice(1) : `-${draft.opening.trim()}`)
+                      }
+                      aria-label={negative ? 'Make Positive' : 'Make Negative'}
+                      aria-pressed={negative}
+                      className="-my-1.5 grid h-8 min-w-8 place-items-center rounded-full bg-fill-3 px-2 text-subhead font-semibold text-label-2"
+                    >
+                      ±
+                    </button>
+                  )}
                   <input
                     id="account-opening"
                     inputMode="decimal"
@@ -301,8 +329,10 @@ export function AccountSheet({
               ) : (
                 <SectionFooter>
                   {currencyLocked
-                    ? 'This account has transactions, so its currency can’t change.'
-                    : 'What was in the account on that day. Use ± for money you owe, like a credit card balance.'}
+                    ? 'This account has history, so its currency can’t change.'
+                    : investment
+                      ? 'What you had invested on that day, before tracking it here. It counts as money in.'
+                      : 'What was in the account on that day. Use ± for money you owe, like a credit card balance.'}
                 </SectionFooter>
               )}
             </div>
@@ -326,7 +356,7 @@ export function AccountSheet({
             {editing && !base?.archived && (
               <List className="lg:hidden">
                 <ActionRow destructive onClick={() => setConfirmDelete(true)} disabled={busy}>
-                  Delete Account
+                  {system ? 'Archive Account' : 'Delete Account'}
                 </ActionRow>
               </List>
             )}
@@ -337,9 +367,13 @@ export function AccountSheet({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Delete “${base?.name ?? ''}”?`}
-        message="If it has transactions, it’s archived instead so your history stays."
-        confirmLabel="Delete Account"
+        title={system ? `Archive “${base?.name ?? ''}”?` : `Delete “${base?.name ?? ''}”?`}
+        message={
+          system
+            ? 'It leaves Home and the Transfer sheet. Its history stays, and you can unarchive it here.'
+            : 'If it has transactions, it’s archived instead so your history stays.'
+        }
+        confirmLabel={system ? 'Archive Account' : 'Delete Account'}
         destructive
         onConfirm={doDelete}
       />

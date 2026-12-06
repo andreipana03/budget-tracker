@@ -478,7 +478,9 @@ paths:
       summary: Replace an account's editable fields
       description: |
         409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-        change once the account has transactions or subscriptions).
+        change once the account has transactions, subscriptions, transfers or recorded values).
+        Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+        become one (`reserved`). The Investments opening balance (already invested) can't be negative.
       tags: [accounts]
       requestBody:
         required: true
@@ -498,6 +500,7 @@ paths:
     delete:
       operationId: deleteAccount
       summary: Delete an account, or archive it when it has history
+      description: Savings and Investments (`systemKey`) are always archived, never deleted.
       tags: [accounts]
       responses:
         "200":
@@ -506,6 +509,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeleteResult"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /accounts/{id}/valuations:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: listValuations
+      summary: The values recorded for the Investments account, newest first
+      tags: [accounts]
+      responses:
+        "200":
+          description: The recorded values
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValuationList"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: recordValuation
+      summary: Record what the investments are worth
+      description: |
+        Only on the Investments account (422 `not_investment_account`). One value per day: recording
+        another one for the same day replaces it.
+      tags: [accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordValuationRequest"
+      responses:
+        "201":
+          description: The recorded value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Valuation"
+        default:
+          $ref: "#/components/responses/Error"
+  /accounts/{id}/valuations/{valuationId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/ValuationId"
+    delete:
+      operationId: deleteValuation
+      summary: Delete a recorded value (restore it to undo)
+      tags: [accounts]
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Error"
+  /accounts/{id}/valuations/{valuationId}/restore:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - $ref: "#/components/parameters/ValuationId"
+    post:
+      operationId: restoreValuation
+      summary: Undo a delete
+      description: 409 `valuation_exists` when another value was recorded for that day since.
+      tags: [accounts]
+      responses:
+        "200":
+          description: The restored value
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Valuation"
         default:
           $ref: "#/components/responses/Error"
 
@@ -693,6 +766,7 @@ paths:
         Converts and freezes the account-currency and home-currency amounts with that day's BNR
         rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
         starting on `occurredOn` and links this transaction as its first occurrence.
+        Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
         Idempotent when the same `id` is sent again.
       tags: [transactions]
       requestBody:
@@ -1088,6 +1162,13 @@ components:
       schema:
         type: string
         format: uuid
+    ValuationId:
+      name: valuationId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     MonthQuery:
       name: month
       in: query
@@ -1129,7 +1210,9 @@ components:
             google_email_unverified, google_not_configured, identity_conflict, already_verified.
             Data: not_found, version_conflict, id_taken, email_taken, username_taken, name_taken,
             budget_exists, duplicate_occurrence, invalid_reference, not_pending,
-            account_currency_locked, home_currency_locked, fx_rate_unavailable.
+            account_currency_locked, home_currency_locked, fx_rate_unavailable, not_investment_account,
+            valuation_exists. Field codes on Savings and Investments: `transfers_only` (accountId of a
+            transaction or subscription), `reserved` and `locked` (account type), `negative`.
             Server: internal, not_implemented.
           type: string
         message:
@@ -1178,8 +1261,12 @@ components:
       type: string
       enum: [posted, pending, skipped]
     AccountType:
+      description: |
+        `investment` belongs to the predefined Investments account only. `savings` and `investment`
+        can't be picked when adding an account or given to another one: each household has exactly
+        one Savings and one Investments account (`systemKey`).
       type: string
-      enum: [cash, bank, credit_card, savings, other]
+      enum: [cash, bank, credit_card, savings, investment, other]
     CategoryColor:
       description: A hue from the design's category palette; clients map it to their color tokens.
       type: string
@@ -1467,7 +1554,7 @@ components:
     Account:
       type: object
       required: [id, name, type, currency, openingBalanceMinor, openingBalanceOn, includeInTotal, sortOrder,
-                 archived, balanceMinor, balanceHomeMinor, rowVersion, createdAt, updatedAt]
+                 archived, systemKey, balanceMinor, balanceHomeMinor, rowVersion, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -1491,8 +1578,17 @@ components:
           type: integer
         archived:
           type: boolean
+        systemKey:
+          description: |
+            `savings` or `investments` on the two accounts every household gets; null on accounts
+            people add. These two take only transfers (no transactions or subscriptions), keep their
+            type, and are archived instead of deleted.
+          type: string
+          nullable: true
         balanceMinor:
-          description: Current balance in the account's currency (may be negative).
+          description: |
+            Current balance in the account's currency (may be negative). For Investments: what's
+            still in, invested − withdrawn.
           type: integer
           format: int64
         balanceHomeMinor:
@@ -1500,6 +1596,8 @@ components:
           type: integer
           format: int64
           nullable: true
+        investment:
+          $ref: "#/components/schemas/InvestmentSummary"
         rowVersion:
           type: integer
           format: int64
@@ -1509,6 +1607,91 @@ components:
         updatedAt:
           type: string
           format: date-time
+    InvestmentSummary:
+      description: |
+        Only on the Investments account. All amounts are in the account's currency. Money going in
+        (transfers to it, plus the opening balance) and coming out (transfers from it) are kept apart.
+      type: object
+      required: [investedMinor, withdrawnMinor, valuedMinor, valuedOn, valueMinor, gainMinor, gainBasisPoints]
+      properties:
+        investedMinor:
+          description: Opening balance (already invested) + every transfer in.
+          type: integer
+          format: int64
+        withdrawnMinor:
+          description: Every transfer out.
+          type: integer
+          format: int64
+        valuedMinor:
+          description: The latest value people recorded; null until they record one.
+          type: integer
+          format: int64
+          nullable: true
+        valuedOn:
+          description: The day of that value.
+          type: string
+          format: date
+          nullable: true
+        valueMinor:
+          description: |
+            ≈ the value now: the latest recorded value + transfers in − transfers out dated after it.
+            Null without a recorded value.
+          type: integer
+          format: int64
+          nullable: true
+        gainMinor:
+          description: valueMinor + withdrawnMinor − investedMinor (negative for a loss). Null without a value.
+          type: integer
+          format: int64
+          nullable: true
+        gainBasisPoints:
+          description: gainMinor / investedMinor in hundredths of a percent (1234 = 12.34 %), rounded. Null without a value or when nothing was invested.
+          type: integer
+          format: int64
+          nullable: true
+    Valuation:
+      description: What the Investments account was worth at the end of a day.
+      type: object
+      required: [id, valueMinor, valuedOn, rowVersion, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        valueMinor:
+          type: integer
+          format: int64
+        valuedOn:
+          type: string
+          format: date
+        rowVersion:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+    ValuationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          description: Newest day first.
+          type: array
+          items:
+            $ref: "#/components/schemas/Valuation"
+    RecordValuationRequest:
+      type: object
+      required: [valueMinor]
+      properties:
+        valueMinor:
+          description: In the account's currency.
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000000000
+        valuedOn:
+          description: Defaults to the household's today. Can't be in the future.
+          type: string
+          format: date
     AccountList:
       type: object
       required: [items, homeCurrency, totalHomeMinor, totalIsApproximate]

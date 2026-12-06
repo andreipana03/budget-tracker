@@ -366,12 +366,84 @@ export interface paths {
         /**
          * Replace an account's editable fields
          * @description 409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-         *     change once the account has transactions or subscriptions).
+         *     change once the account has transactions, subscriptions, transfers or recorded values).
+         *     Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+         *     become one (`reserved`). The Investments opening balance (already invested) can't be negative.
          */
         put: operations["updateAccount"];
         post?: never;
-        /** Delete an account, or archive it when it has history */
+        /**
+         * Delete an account, or archive it when it has history
+         * @description Savings and Investments (`systemKey`) are always archived, never deleted.
+         */
         delete: operations["deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}/valuations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The values recorded for the Investments account, newest first */
+        get: operations["listValuations"];
+        put?: never;
+        /**
+         * Record what the investments are worth
+         * @description Only on the Investments account (422 `not_investment_account`). One value per day: recording
+         *     another one for the same day replaces it.
+         */
+        post: operations["recordValuation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}/valuations/{valuationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                valuationId: components["parameters"]["ValuationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a recorded value (restore it to undo) */
+        delete: operations["deleteValuation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/accounts/{id}/valuations/{valuationId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                valuationId: components["parameters"]["ValuationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a delete
+         * @description 409 `valuation_exists` when another value was recorded for that day since.
+         */
+        post: operations["restoreValuation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -441,6 +513,7 @@ export interface paths {
          * @description Converts and freezes the account-currency and home-currency amounts with that day's BNR
          *     rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
          *     starting on `occurredOn` and links this transaction as its first occurrence.
+         *     Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
          *     Idempotent when the same `id` is sent again.
          */
         post: operations["createTransaction"];
@@ -742,7 +815,9 @@ export interface components {
              *     google_email_unverified, google_not_configured, identity_conflict, already_verified.
              *     Data: not_found, version_conflict, id_taken, email_taken, username_taken, name_taken,
              *     budget_exists, duplicate_occurrence, invalid_reference, not_pending,
-             *     account_currency_locked, home_currency_locked, fx_rate_unavailable.
+             *     account_currency_locked, home_currency_locked, fx_rate_unavailable, not_investment_account,
+             *     valuation_exists. Field codes on Savings and Investments: `transfers_only` (accountId of a
+             *     transaction or subscription), `reserved` and `locked` (account type), `negative`.
              *     Server: internal, not_implemented.
              */
             code: string;
@@ -777,8 +852,13 @@ export interface components {
         EntryKind: "expense" | "income";
         /** @enum {string} */
         TransactionStatus: "posted" | "pending" | "skipped";
-        /** @enum {string} */
-        AccountType: "cash" | "bank" | "credit_card" | "savings" | "other";
+        /**
+         * @description `investment` belongs to the predefined Investments account only. `savings` and `investment`
+         *     can't be picked when adding an account or given to another one: each household has exactly
+         *     one Savings and one Investments account (`systemKey`).
+         * @enum {string}
+         */
+        AccountType: "cash" | "bank" | "credit_card" | "savings" | "investment" | "other";
         /**
          * @description A hue from the design's category palette; clients map it to their color tokens.
          * @enum {string}
@@ -949,8 +1029,15 @@ export interface components {
             sortOrder: number;
             archived: boolean;
             /**
+             * @description `savings` or `investments` on the two accounts every household gets; null on accounts
+             *     people add. These two take only transfers (no transactions or subscriptions), keep their
+             *     type, and are archived instead of deleted.
+             */
+            systemKey: string | null;
+            /**
              * Format: int64
-             * @description Current balance in the account's currency (may be negative).
+             * @description Current balance in the account's currency (may be negative). For Investments: what's
+             *     still in, invested − withdrawn.
              */
             balanceMinor: number;
             /**
@@ -958,12 +1045,84 @@ export interface components {
              * @description ≈ the balance in the home currency at today's rate; null if no rate.
              */
             balanceHomeMinor: number | null;
+            investment?: components["schemas"]["InvestmentSummary"];
             /** Format: int64 */
             rowVersion: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /**
+         * @description Only on the Investments account. All amounts are in the account's currency. Money going in
+         *     (transfers to it, plus the opening balance) and coming out (transfers from it) are kept apart.
+         */
+        InvestmentSummary: {
+            /**
+             * Format: int64
+             * @description Opening balance (already invested) + every transfer in.
+             */
+            investedMinor: number;
+            /**
+             * Format: int64
+             * @description Every transfer out.
+             */
+            withdrawnMinor: number;
+            /**
+             * Format: int64
+             * @description The latest value people recorded; null until they record one.
+             */
+            valuedMinor: number | null;
+            /**
+             * Format: date
+             * @description The day of that value.
+             */
+            valuedOn: string | null;
+            /**
+             * Format: int64
+             * @description ≈ the value now: the latest recorded value + transfers in − transfers out dated after it.
+             *     Null without a recorded value.
+             */
+            valueMinor: number | null;
+            /**
+             * Format: int64
+             * @description valueMinor + withdrawnMinor − investedMinor (negative for a loss). Null without a value.
+             */
+            gainMinor: number | null;
+            /**
+             * Format: int64
+             * @description gainMinor / investedMinor in hundredths of a percent (1234 = 12.34 %), rounded. Null without a value or when nothing was invested.
+             */
+            gainBasisPoints: number | null;
+        };
+        /** @description What the Investments account was worth at the end of a day. */
+        Valuation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            valueMinor: number;
+            /** Format: date */
+            valuedOn: string;
+            /** Format: int64 */
+            rowVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ValuationList: {
+            /** @description Newest day first. */
+            items: components["schemas"]["Valuation"][];
+        };
+        RecordValuationRequest: {
+            /**
+             * Format: int64
+             * @description In the account's currency.
+             */
+            valueMinor: number;
+            /**
+             * Format: date
+             * @description Defaults to the household's today. Can't be in the future.
+             */
+            valuedOn?: string;
         };
         AccountList: {
             items: components["schemas"]["Account"][];
@@ -1643,6 +1802,7 @@ export interface components {
     };
     parameters: {
         Id: string;
+        ValuationId: string;
         /** @description Budget month as YYYY-MM. Defaults to the household's current budget month. */
         MonthQuery: components["schemas"]["Month"];
     };
@@ -2190,6 +2350,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeleteResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listValuations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The recorded values */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValuationList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    recordValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordValuationRequest"];
+            };
+        };
+        responses: {
+            /** @description The recorded value */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Valuation"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                valuationId: components["parameters"]["ValuationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                valuationId: components["parameters"]["ValuationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The restored value */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Valuation"];
                 };
             };
             default: components["responses"]["Error"];

@@ -98,8 +98,15 @@ enum AccountTypeStyle {
         (.bank, "Bank", "building.columns.fill"),
         (.creditCard, "Credit Card", "creditcard.fill"),
         (.savings, "Savings", "tray.and.arrow.down.fill"),
+        (.investment, "Investments", "chart.line.uptrend.xyaxis"),
         (.other, "Other", "wallet.bifold.fill"),
     ]
+
+    /// Types offered when adding or editing an account: Savings and Investments belong to
+    /// the two predefined accounts (Savings stays for an older account that already has it).
+    static func pickable(current: AccountType?) -> [(type: AccountType, label: String, symbol: String)] {
+        all.filter { $0.type != .investment && ($0.type != .savings || current == .savings) }
+    }
 
     static func label(_ type: AccountType) -> String { all.first { $0.type == type }?.label ?? "Other" }
     static func symbol(_ type: AccountType) -> String { all.first { $0.type == type }?.symbol ?? "wallet.bifold.fill" }

@@ -1727,7 +1727,9 @@ public struct Client: APIProtocol {
     /// Replace an account's editable fields
     ///
     /// 409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-    /// change once the account has transactions or subscriptions).
+    /// change once the account has transactions, subscriptions, transfers or recorded values).
+    /// Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+    /// become one (`reserved`). The Investments opening balance (already invested) can't be negative.
     ///
     ///
     /// - Remark: HTTP `PUT /accounts/{id}`.
@@ -1818,6 +1820,8 @@ public struct Client: APIProtocol {
     }
     /// Delete an account, or archive it when it has history
     ///
+    /// Savings and Investments (`systemKey`) are always archived, never deleted.
+    ///
     /// - Remark: HTTP `DELETE /accounts/{id}`.
     /// - Remark: Generated from `#/paths//accounts/{id}/delete(deleteAccount)`.
     public func deleteAccount(_ input: Operations.DeleteAccount.Input) async throws -> Operations.DeleteAccount.Output {
@@ -1857,6 +1861,319 @@ public struct Client: APIProtocol {
                     case "application/json":
                         body = try await converter.getResponseBodyAsJSON(
                             Components.Schemas.DeleteResult.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// The values recorded for the Investments account, newest first
+    ///
+    /// - Remark: HTTP `GET /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)`.
+    public func listValuations(_ input: Operations.ListValuations.Input) async throws -> Operations.ListValuations.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListValuations.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/accounts/{}/valuations",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListValuations.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ValuationList.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Record what the investments are worth
+    ///
+    /// Only on the Investments account (422 `not_investment_account`). One value per day: recording
+    /// another one for the same day replaces it.
+    ///
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)`.
+    public func recordValuation(_ input: Operations.RecordValuation.Input) async throws -> Operations.RecordValuation.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RecordValuation.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/accounts/{}/valuations",
+                    parameters: [
+                        input.path.id
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                let body: OpenAPIRuntime.HTTPBody?
+                switch input.body {
+                case let .json(value):
+                    body = try converter.setRequiredRequestBodyAsJSON(
+                        value,
+                        headerFields: &request.headerFields,
+                        contentType: "application/json; charset=utf-8"
+                    )
+                }
+                return (request, body)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 201:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RecordValuation.Output.Created.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Valuation.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .created(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Delete a recorded value (restore it to undo)
+    ///
+    /// - Remark: HTTP `DELETE /accounts/{id}/valuations/{valuationId}`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)`.
+    public func deleteValuation(_ input: Operations.DeleteValuation.Input) async throws -> Operations.DeleteValuation.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.DeleteValuation.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/accounts/{}/valuations/{}",
+                    parameters: [
+                        input.path.id,
+                        input.path.valuationId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .delete
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 204:
+                    return .noContent(.init())
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses._Error.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas._Error.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
+    /// Undo a delete
+    ///
+    /// 409 `valuation_exists` when another value was recorded for that day since.
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations/{valuationId}/restore`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)`.
+    public func restoreValuation(_ input: Operations.RestoreValuation.Input) async throws -> Operations.RestoreValuation.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.RestoreValuation.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/accounts/{}/valuations/{}/restore",
+                    parameters: [
+                        input.path.id,
+                        input.path.valuationId
+                    ]
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .post
+                )
+                suppressMutabilityWarning(&request)
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.RestoreValuation.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.Valuation.self,
                             from: responseBody,
                             transforming: { value in
                                 .json(value)
@@ -2400,6 +2717,7 @@ public struct Client: APIProtocol {
     /// Converts and freezes the account-currency and home-currency amounts with that day's BNR
     /// rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
     /// starting on `occurredOn` and links this transaction as its first occurrence.
+    /// Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
     /// Idempotent when the same `id` is sent again.
     ///
     ///

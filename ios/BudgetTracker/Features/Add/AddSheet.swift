@@ -177,9 +177,10 @@ struct AddSheet: View {
         return (first, app.currencies.filter { !first.contains($0.code) })
     }
 
-    /// Active accounts, plus the edited transaction's account if it's archived.
+    /// Active accounts (not Savings or Investments), plus the edited transaction's account
+    /// if it's archived or one of those.
     private func accountsForPicker(_ form: AddModel.Form) -> [AccountRef] {
-        var list = app.accounts.map { AccountRef(id: $0.id, name: $0.name, _type: $0._type, currency: $0.currency) }
+        var list = app.spendingAccounts.map { AccountRef(id: $0.id, name: $0.name, _type: $0._type, currency: $0.currency) }
         if let own = model.editing?.account, !list.contains(where: { $0.id == own.id }) { list.append(own) }
         return list
     }

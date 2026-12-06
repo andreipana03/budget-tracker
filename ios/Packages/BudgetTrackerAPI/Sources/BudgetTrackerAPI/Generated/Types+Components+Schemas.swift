@@ -60,7 +60,9 @@ extension Components {
             /// google_email_unverified, google_not_configured, identity_conflict, already_verified.
             /// Data: not_found, version_conflict, id_taken, email_taken, username_taken, name_taken,
             /// budget_exists, duplicate_occurrence, invalid_reference, not_pending,
-            /// account_currency_locked, home_currency_locked, fx_rate_unavailable.
+            /// account_currency_locked, home_currency_locked, fx_rate_unavailable, not_investment_account,
+            /// valuation_exists. Field codes on Savings and Investments: `transfers_only` (accountId of a
+            /// transaction or subscription), `reserved` and `locked` (account type), `negative`.
             /// Server: internal, not_implemented.
             ///
             ///
@@ -167,12 +169,18 @@ extension Components {
             case pending = "pending"
             case skipped = "skipped"
         }
+        /// `investment` belongs to the predefined Investments account only. `savings` and `investment`
+        /// can't be picked when adding an account or given to another one: each household has exactly
+        /// one Savings and one Investments account (`systemKey`).
+        ///
+        ///
         /// - Remark: Generated from `#/components/schemas/AccountType`.
         @frozen public enum AccountType: String, Codable, Hashable, Sendable, CaseIterable {
             case cash = "cash"
             case bank = "bank"
             case creditCard = "credit_card"
             case savings = "savings"
+            case investment = "investment"
             case other = "other"
         }
         /// A hue from the design's category palette; clients map it to their color tokens.
@@ -855,7 +863,16 @@ extension Components {
             public var sortOrder: Swift.Int
             /// - Remark: Generated from `#/components/schemas/Account/archived`.
             public var archived: Swift.Bool
-            /// Current balance in the account's currency (may be negative).
+            /// `savings` or `investments` on the two accounts every household gets; null on accounts
+            /// people add. These two take only transfers (no transactions or subscriptions), keep their
+            /// type, and are archived instead of deleted.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Account/systemKey`.
+            public var systemKey: Swift.String?
+            /// Current balance in the account's currency (may be negative). For Investments: what's
+            /// still in, invested − withdrawn.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/Account/balanceMinor`.
             public var balanceMinor: Swift.Int64
@@ -863,6 +880,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Account/balanceHomeMinor`.
             public var balanceHomeMinor: Swift.Int64?
+            /// - Remark: Generated from `#/components/schemas/Account/investment`.
+            public var investment: Components.Schemas.InvestmentSummary?
             /// - Remark: Generated from `#/components/schemas/Account/rowVersion`.
             public var rowVersion: Swift.Int64
             /// - Remark: Generated from `#/components/schemas/Account/createdAt`.
@@ -881,8 +900,10 @@ extension Components {
             ///   - includeInTotal:
             ///   - sortOrder:
             ///   - archived:
-            ///   - balanceMinor: Current balance in the account's currency (may be negative).
+            ///   - systemKey: `savings` or `investments` on the two accounts every household gets; null on accounts
+            ///   - balanceMinor: Current balance in the account's currency (may be negative). For Investments: what's
             ///   - balanceHomeMinor: ≈ the balance in the home currency at today's rate; null if no rate.
+            ///   - investment:
             ///   - rowVersion:
             ///   - createdAt:
             ///   - updatedAt:
@@ -896,8 +917,10 @@ extension Components {
                 includeInTotal: Swift.Bool,
                 sortOrder: Swift.Int,
                 archived: Swift.Bool,
+                systemKey: Swift.String? = nil,
                 balanceMinor: Swift.Int64,
                 balanceHomeMinor: Swift.Int64? = nil,
+                investment: Components.Schemas.InvestmentSummary? = nil,
                 rowVersion: Swift.Int64,
                 createdAt: Foundation.Date,
                 updatedAt: Foundation.Date
@@ -911,8 +934,10 @@ extension Components {
                 self.includeInTotal = includeInTotal
                 self.sortOrder = sortOrder
                 self.archived = archived
+                self.systemKey = systemKey
                 self.balanceMinor = balanceMinor
                 self.balanceHomeMinor = balanceHomeMinor
+                self.investment = investment
                 self.rowVersion = rowVersion
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -927,11 +952,173 @@ extension Components {
                 case includeInTotal
                 case sortOrder
                 case archived
+                case systemKey
                 case balanceMinor
                 case balanceHomeMinor
+                case investment
                 case rowVersion
                 case createdAt
                 case updatedAt
+            }
+        }
+        /// Only on the Investments account. All amounts are in the account's currency. Money going in
+        /// (transfers to it, plus the opening balance) and coming out (transfers from it) are kept apart.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/InvestmentSummary`.
+        public struct InvestmentSummary: Codable, Hashable, Sendable {
+            /// Opening balance (already invested) + every transfer in.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/investedMinor`.
+            public var investedMinor: Swift.Int64
+            /// Every transfer out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/withdrawnMinor`.
+            public var withdrawnMinor: Swift.Int64
+            /// The latest value people recorded; null until they record one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/valuedMinor`.
+            public var valuedMinor: Swift.Int64?
+            /// The day of that value.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/valuedOn`.
+            public var valuedOn: Swift.String?
+            /// ≈ the value now: the latest recorded value + transfers in − transfers out dated after it.
+            /// Null without a recorded value.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/valueMinor`.
+            public var valueMinor: Swift.Int64?
+            /// valueMinor + withdrawnMinor − investedMinor (negative for a loss). Null without a value.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/gainMinor`.
+            public var gainMinor: Swift.Int64?
+            /// gainMinor / investedMinor in hundredths of a percent (1234 = 12.34 %), rounded. Null without a value or when nothing was invested.
+            ///
+            /// - Remark: Generated from `#/components/schemas/InvestmentSummary/gainBasisPoints`.
+            public var gainBasisPoints: Swift.Int64?
+            /// Creates a new `InvestmentSummary`.
+            ///
+            /// - Parameters:
+            ///   - investedMinor: Opening balance (already invested) + every transfer in.
+            ///   - withdrawnMinor: Every transfer out.
+            ///   - valuedMinor: The latest value people recorded; null until they record one.
+            ///   - valuedOn: The day of that value.
+            ///   - valueMinor: ≈ the value now: the latest recorded value + transfers in − transfers out dated after it.
+            ///   - gainMinor: valueMinor + withdrawnMinor − investedMinor (negative for a loss). Null without a value.
+            ///   - gainBasisPoints: gainMinor / investedMinor in hundredths of a percent (1234 = 12.34 %), rounded. Null without a value or when nothing was invested.
+            public init(
+                investedMinor: Swift.Int64,
+                withdrawnMinor: Swift.Int64,
+                valuedMinor: Swift.Int64? = nil,
+                valuedOn: Swift.String? = nil,
+                valueMinor: Swift.Int64? = nil,
+                gainMinor: Swift.Int64? = nil,
+                gainBasisPoints: Swift.Int64? = nil
+            ) {
+                self.investedMinor = investedMinor
+                self.withdrawnMinor = withdrawnMinor
+                self.valuedMinor = valuedMinor
+                self.valuedOn = valuedOn
+                self.valueMinor = valueMinor
+                self.gainMinor = gainMinor
+                self.gainBasisPoints = gainBasisPoints
+            }
+            public enum CodingKeys: String, CodingKey {
+                case investedMinor
+                case withdrawnMinor
+                case valuedMinor
+                case valuedOn
+                case valueMinor
+                case gainMinor
+                case gainBasisPoints
+            }
+        }
+        /// What the Investments account was worth at the end of a day.
+        ///
+        /// - Remark: Generated from `#/components/schemas/Valuation`.
+        public struct Valuation: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Valuation/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Valuation/valueMinor`.
+            public var valueMinor: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Valuation/valuedOn`.
+            public var valuedOn: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Valuation/rowVersion`.
+            public var rowVersion: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/Valuation/createdAt`.
+            public var createdAt: Foundation.Date
+            /// Creates a new `Valuation`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - valueMinor:
+            ///   - valuedOn:
+            ///   - rowVersion:
+            ///   - createdAt:
+            public init(
+                id: Swift.String,
+                valueMinor: Swift.Int64,
+                valuedOn: Swift.String,
+                rowVersion: Swift.Int64,
+                createdAt: Foundation.Date
+            ) {
+                self.id = id
+                self.valueMinor = valueMinor
+                self.valuedOn = valuedOn
+                self.rowVersion = rowVersion
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case valueMinor
+                case valuedOn
+                case rowVersion
+                case createdAt
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ValuationList`.
+        public struct ValuationList: Codable, Hashable, Sendable {
+            /// Newest day first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ValuationList/items`.
+            public var items: [Components.Schemas.Valuation]
+            /// Creates a new `ValuationList`.
+            ///
+            /// - Parameters:
+            ///   - items: Newest day first.
+            public init(items: [Components.Schemas.Valuation]) {
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/RecordValuationRequest`.
+        public struct RecordValuationRequest: Codable, Hashable, Sendable {
+            /// In the account's currency.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecordValuationRequest/valueMinor`.
+            public var valueMinor: Swift.Int64
+            /// Defaults to the household's today. Can't be in the future.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RecordValuationRequest/valuedOn`.
+            public var valuedOn: Swift.String?
+            /// Creates a new `RecordValuationRequest`.
+            ///
+            /// - Parameters:
+            ///   - valueMinor: In the account's currency.
+            ///   - valuedOn: Defaults to the household's today. Can't be in the future.
+            public init(
+                valueMinor: Swift.Int64,
+                valuedOn: Swift.String? = nil
+            ) {
+                self.valueMinor = valueMinor
+                self.valuedOn = valuedOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case valueMinor
+                case valuedOn
             }
         }
         /// - Remark: Generated from `#/components/schemas/AccountList`.

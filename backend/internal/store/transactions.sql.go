@@ -142,7 +142,7 @@ func (q *Queries) LedgerDayTotals(ctx context.Context, arg LedgerDayTotalsParams
 
 const ledgerGetTransaction = `-- name: LedgerGetTransaction :one
 
-SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at
+SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key
   FROM transactions t
   JOIN categories c ON c.id = t.category_id
   JOIN accounts a   ON a.id = t.account_id
@@ -223,6 +223,7 @@ func (q *Queries) LedgerGetTransaction(ctx context.Context, arg LedgerGetTransac
 		&i.Account.CreatedAt,
 		&i.Account.UpdatedAt,
 		&i.Account.DeletedAt,
+		&i.Account.SystemKey,
 	)
 	return i, err
 }
@@ -334,7 +335,7 @@ func (q *Queries) LedgerInsertTransaction(ctx context.Context, arg LedgerInsertT
 }
 
 const ledgerListTransactions = `-- name: LedgerListTransactions :many
-SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at
+SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key
   FROM transactions t
   JOIN categories c ON c.id = t.category_id
   JOIN accounts a   ON a.id = t.account_id
@@ -462,6 +463,7 @@ func (q *Queries) LedgerListTransactions(ctx context.Context, arg LedgerListTran
 			&i.Account.CreatedAt,
 			&i.Account.UpdatedAt,
 			&i.Account.DeletedAt,
+			&i.Account.SystemKey,
 		); err != nil {
 			return nil, err
 		}
@@ -474,7 +476,7 @@ func (q *Queries) LedgerListTransactions(ctx context.Context, arg LedgerListTran
 }
 
 const ledgerPendingTransactions = `-- name: LedgerPendingTransactions :many
-SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at
+SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key
   FROM transactions t
   JOIN categories c ON c.id = t.category_id
   JOIN accounts a   ON a.id = t.account_id
@@ -556,6 +558,7 @@ func (q *Queries) LedgerPendingTransactions(ctx context.Context, householdID uui
 			&i.Account.CreatedAt,
 			&i.Account.UpdatedAt,
 			&i.Account.DeletedAt,
+			&i.Account.SystemKey,
 		); err != nil {
 			return nil, err
 		}
@@ -568,7 +571,7 @@ func (q *Queries) LedgerPendingTransactions(ctx context.Context, householdID uui
 }
 
 const ledgerRecentTransactions = `-- name: LedgerRecentTransactions :many
-SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at
+SELECT t.id, t.household_id, t.kind, t.status, t.title, t.note, t.occurred_on, t.occurred_at, t.category_id, t.account_id, t.account_currency, t.amount_minor, t.currency, t.account_amount_minor, t.home_currency, t.home_amount_minor, t.fx_rate, t.fx_rate_date, t.recurring_id, t.recurring_occurrence_on, t.created_by, t.row_version, t.created_at, t.updated_at, t.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key
   FROM transactions t
   JOIN categories c ON c.id = t.category_id
   JOIN accounts a   ON a.id = t.account_id
@@ -656,6 +659,7 @@ func (q *Queries) LedgerRecentTransactions(ctx context.Context, arg LedgerRecent
 			&i.Account.CreatedAt,
 			&i.Account.UpdatedAt,
 			&i.Account.DeletedAt,
+			&i.Account.SystemKey,
 		); err != nil {
 			return nil, err
 		}

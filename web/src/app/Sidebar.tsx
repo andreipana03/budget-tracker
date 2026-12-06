@@ -4,7 +4,8 @@ import { Link, useLocation } from 'react-router'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { SkeletonBlock } from '@/components/ui/States'
 import { accountIcon } from '@/lib/account-icon'
-import { useAccounts, useSubscriptions } from '@/lib/api/queries'
+import { useAccounts, useSubscriptions, type Account } from '@/lib/api/queries'
+import { accountHref, shownAmount, splitAccounts } from '@/lib/system-accounts'
 import { formatMoney, useRegion } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -55,6 +56,26 @@ export function Sidebar({ hidden, onHide }: { hidden: boolean; onHide: () => voi
   const transferSheet = useTransferSheet()
   const subs = useSubscriptions()
   const badge = subs.data ? subs.data.pendingCount + subs.data.nextSevenDays.length : 0
+  const { everyday, stash } = splitAccounts(accounts.data?.items ?? [])
+  const accountItem = (a: Account) => {
+    const shown = shownAmount(a)
+    const href = accountHref(a)
+    return (
+      <SidebarItem
+        key={a.id}
+        to={href}
+        current={href === pathname}
+        icon={accountIcon(a, accounts.data?.homeCurrency ?? a.currency)}
+        trailing={
+          <span className="text-subhead whitespace-nowrap text-label-2 tabular-nums">
+            {formatMoney(shown.minor, a.currency, { region, approx: shown.approx })}
+          </span>
+        }
+      >
+        {a.name}
+      </SidebarItem>
+    )
+  }
 
   return (
     <aside
@@ -130,25 +151,8 @@ export function Sidebar({ hidden, onHide }: { hidden: boolean; onHide: () => voi
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-px">
-                {accounts.data.items
-                  .filter((a) => !a.archived)
-                  .map((a) => (
-                    <SidebarItem
-                      key={a.id}
-                      to={`/activity?account=${a.id}`}
-                      icon={accountIcon(a, accounts.data.homeCurrency)}
-                      trailing={
-                        <span className="text-subhead whitespace-nowrap text-label-2 tabular-nums">
-                          {formatMoney(a.balanceMinor, a.currency, { region })}
-                        </span>
-                      }
-                    >
-                      {a.name}
-                    </SidebarItem>
-                  ))}
-              </div>
-              {accounts.data.items.length > 0 && (
+              <div className="flex flex-col gap-px">{everyday.map(accountItem)}</div>
+              {everyday.length > 0 && (
                 <div className="flex justify-between px-2.5 pt-1.5 pb-0.5 text-footnote text-label-2 tabular-nums">
                   <span>Total</span>
                   <span>
@@ -159,6 +163,8 @@ export function Sidebar({ hidden, onHide }: { hidden: boolean; onHide: () => voi
                   </span>
                 </div>
               )}
+              {/* Savings and Investments: under the Total, not counted in it (transfers only). */}
+              {stash.length > 0 && <div className="mt-2 flex flex-col gap-px">{stash.map(accountItem)}</div>}
             </>
           )}
         </section>

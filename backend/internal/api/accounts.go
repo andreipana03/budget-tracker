@@ -44,6 +44,9 @@ func (s *Server) ListAccounts(ctx context.Context, request gen.ListAccountsReque
 			out.TotalHomeMinor += *a.BalanceHomeMinor
 		}
 	}
+	if err := attachInvestments(ctx, s.q, h.ID, out.Items); err != nil {
+		return nil, err
+	}
 	return gen.ListAccounts200JSONResponse(out), nil
 }
 
@@ -82,6 +85,8 @@ func (s *Server) CreateAccount(ctx context.Context, request gen.CreateAccountReq
 		name := ledgerText("name", body.Name, 1, 60, &errs)
 		if !store.AccountType(body.Type).Valid() {
 			errs = append(errs, apierr.Field("type", "invalid", "Pick an account type."))
+		} else if reservedAccountType(store.AccountType(body.Type)) {
+			errs = append(errs, reservedTypeField())
 		}
 		if _, err := s.ledgerCurrency(ctx, q, "currency", body.Currency, &errs); err != nil {
 			return err
@@ -158,8 +163,17 @@ func (s *Server) UpdateAccount(ctx context.Context, request gen.UpdateAccountReq
 		}
 		var errs []apierr.FieldError
 		name := ledgerText("name", body.Name, 1, 60, &errs)
-		if !store.AccountType(body.Type).Valid() {
+		newType := store.AccountType(body.Type)
+		switch {
+		case !newType.Valid():
 			errs = append(errs, apierr.Field("type", "invalid", "Pick an account type."))
+		case current.SystemKey != nil && newType != current.Type:
+			errs = append(errs, apierr.Field("type", "locked", "Savings and Investments keep their type."))
+		case current.SystemKey == nil && newType != current.Type && reservedAccountType(newType):
+			errs = append(errs, reservedTypeField())
+		}
+		if newType == store.AccountTypeInvestment && body.OpeningBalanceMinor < 0 {
+			errs = append(errs, apierr.Field("openingBalanceMinor", "negative", "Enter what was already invested: zero or more."))
 		}
 		if body.Currency != current.Currency {
 			if _, err := s.ledgerCurrency(ctx, q, "currency", body.Currency, &errs); err != nil {
@@ -179,7 +193,7 @@ func (s *Server) UpdateAccount(ctx context.Context, request gen.UpdateAccountReq
 			}
 			if used {
 				return apierr.Conflict("account_currency_locked",
-					"The currency can't change once the account has transactions or subscriptions.")
+					"The currency can't change once the account has transactions, transfers or subscriptions.")
 			}
 		}
 		_, err = q.LedgerUpdateAccount(ctx, store.LedgerUpdateAccountParams{
@@ -213,7 +227,8 @@ func (s *Server) DeleteAccount(ctx context.Context, request gen.DeleteAccountReq
 	err = dbx.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		key := store.LedgerGetAccountParams{ID: request.Id, HouseholdID: p.HouseholdID}
-		if _, err := q.LedgerGetAccount(ctx, key); dbx.IsNoRows(err) {
+		current, err := q.LedgerGetAccount(ctx, key)
+		if dbx.IsNoRows(err) {
 			return apierr.NotFound("account")
 		} else if err != nil {
 			return fmt.Errorf("get account: %w", err)
@@ -222,7 +237,7 @@ func (s *Server) DeleteAccount(ctx context.Context, request gen.DeleteAccountReq
 		if err != nil {
 			return fmt.Errorf("check account history: %w", err)
 		}
-		if used {
+		if used || current.SystemKey != nil { // Savings and Investments are never deleted
 			outcome = gen.DeleteResultOutcomeArchived
 			return q.LedgerArchiveAccount(ctx, store.LedgerArchiveAccountParams(key))
 		}
@@ -243,7 +258,20 @@ func (s *Server) ledgerAccountOut(ctx context.Context, q *store.Queries, h house
 	if err != nil {
 		return gen.Account{}, fmt.Errorf("get account: %w", err)
 	}
-	return ledgerAccount(r.Account, r.BalanceMinor, r.BalanceHomeMinor), nil
+	out := []gen.Account{ledgerAccount(r.Account, r.BalanceMinor, r.BalanceHomeMinor)}
+	if err := attachInvestments(ctx, q, h.ID, out); err != nil {
+		return gen.Account{}, err
+	}
+	return out[0], nil
+}
+
+// reservedAccountType: savings and investment belong to the two predefined accounts.
+func reservedAccountType(t store.AccountType) bool {
+	return t == store.AccountTypeSavings || t == store.AccountTypeInvestment
+}
+
+func reservedTypeField() apierr.FieldError {
+	return apierr.Field("type", "reserved", "You already have a Savings and an Investments account. Pick another type.")
 }
 
 // ledgerExisting interprets a lookup of a client-chosen id for an idempotent create:

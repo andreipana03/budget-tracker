@@ -263,7 +263,7 @@ func TestLedgerAccounts(t *testing.T) {
 
 	var list gen.AccountList
 	e.must(http.StatusOK, http.MethodGet, "/accounts", nil, &list)
-	ledgerTEq(t, "items", len(list.Items), 3)
+	ledgerTEq(t, "items", len(list.Items), 5) // + Savings and Investments, listed last
 	ledgerTEq(t, "order", list.Items[0].Name, "ING Card")
 	ledgerTEq(t, "ron balance", list.Items[0].BalanceMinor, int64(7500))
 	ledgerTEq(t, "eur balance", list.Items[1].BalanceMinor, int64(4001))
@@ -299,9 +299,9 @@ func TestLedgerAccounts(t *testing.T) {
 
 	// Archived accounts leave the default list and the total.
 	e.must(http.StatusOK, http.MethodGet, "/accounts", nil, &list)
-	ledgerTEq(t, "without archived", len(list.Items), 3)
+	ledgerTEq(t, "without archived", len(list.Items), 5)
 	e.must(http.StatusOK, http.MethodGet, "/accounts?includeArchived=true", nil, &list)
-	ledgerTEq(t, "with archived", len(list.Items), 4)
+	ledgerTEq(t, "with archived", len(list.Items), 6)
 
 	// Names are unique.
 	e.fails(http.StatusConflict, "name_taken", http.MethodPost, "/accounts", map[string]any{"name": "revolut", "type": "bank", "currency": "EUR"})
@@ -314,7 +314,7 @@ func TestLedgerAccounts(t *testing.T) {
 	e.must(http.StatusOK, http.MethodDelete, "/accounts/"+empty.Id.String(), nil, &res)
 	ledgerTEq(t, "empty outcome", res.Outcome, gen.DeleteResultOutcomeDeleted)
 	e.must(http.StatusOK, http.MethodGet, "/accounts?includeArchived=true", nil, &list)
-	ledgerTEq(t, "after deletes", len(list.Items), 3)
+	ledgerTEq(t, "after deletes", len(list.Items), 5)
 	e.fails(http.StatusNotFound, "not_found", http.MethodDelete, "/accounts/"+empty.Id.String(), nil)
 }
 

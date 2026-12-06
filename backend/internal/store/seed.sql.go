@@ -482,3 +482,40 @@ func (q *Queries) SeedSetupAccount(ctx context.Context, arg SeedSetupAccountPara
 	)
 	return err
 }
+
+const seedSystemAccounts = `-- name: SeedSystemAccounts :many
+UPDATE accounts SET opening_balance_on = $1
+ WHERE household_id = $2 AND system_key IS NOT NULL
+RETURNING id, system_key
+`
+
+type SeedSystemAccountsParams struct {
+	OpeningBalanceOn time.Time
+	HouseholdID      uuid.UUID
+}
+
+type SeedSystemAccountsRow struct {
+	ID        uuid.UUID
+	SystemKey *string
+}
+
+// Savings and Investments (created with the household) open with the history.
+func (q *Queries) SeedSystemAccounts(ctx context.Context, arg SeedSystemAccountsParams) ([]SeedSystemAccountsRow, error) {
+	rows, err := q.db.Query(ctx, seedSystemAccounts, arg.OpeningBalanceOn, arg.HouseholdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SeedSystemAccountsRow
+	for rows.Next() {
+		var i SeedSystemAccountsRow
+		if err := rows.Scan(&i.ID, &i.SystemKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

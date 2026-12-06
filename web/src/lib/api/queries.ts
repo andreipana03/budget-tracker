@@ -55,6 +55,8 @@ export const queryKeys = {
   transaction: (id: string) => ['transaction', id] as const,
   /** ['transfer', id] */
   transfer: (id: string) => ['transfer', id] as const,
+  /** ['valuations', accountId] — values recorded for the Investments account. */
+  valuations: (accountId: string) => ['valuations', accountId] as const,
 }
 
 /**
@@ -64,7 +66,7 @@ export const queryKeys = {
  */
 export function invalidateMoney(queryClient: QueryClient) {
   const prefixes = ['home', 'budgets', 'months', 'insights', 'transactions', 'transaction', 'transfer',
-    'accounts', 'categories', 'subscriptions', 'household']
+    'accounts', 'categories', 'subscriptions', 'household', 'valuations']
   return Promise.all(prefixes.map((p) => queryClient.invalidateQueries({ queryKey: [p] })))
 }
 

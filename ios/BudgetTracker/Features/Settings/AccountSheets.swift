@@ -279,7 +279,7 @@ struct AccountSheet: View {
                 }
                 Section {
                     HStack(spacing: 4) {
-                        ForEach(AccountTypeStyle.all, id: \.type) { t in
+                        ForEach(AccountTypeStyle.pickable(current: base?._type), id: \.type) { t in
                             let selected = draft.type == t.type
                             Button {
                                 draft.type = t.type

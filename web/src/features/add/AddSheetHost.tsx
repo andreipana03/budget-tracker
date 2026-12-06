@@ -22,6 +22,7 @@ import {
   type Category,
 } from '@/lib/api/queries'
 import { decimalSeparator, formatDay, toAmountInput, useRegion } from '@/lib/format'
+import { isSystemAccount } from '@/lib/system-accounts'
 import { cn } from '@/lib/utils'
 
 import { amountMinorFromInput, groupSeparator, sanitizeAmountInput } from './amount-entry'
@@ -99,7 +100,12 @@ function AddSheet({ open, options, onClose }: { open: boolean; options: AddSheet
   const groupSep = groupSeparator(region)
   const home = household.data?.homeCurrency ?? 'RON'
   const today = household.data?.today ?? ''
-  const accountItems = useMemo(() => accounts.data?.items ?? [], [accounts.data])
+  // Savings and Investments take transfers only (kept for an older entry already on one).
+  const editAccountId = editTx.data?.account.id
+  const accountItems = useMemo(
+    () => (accounts.data?.items ?? []).filter((a) => !isSystemAccount(a) || a.id === editAccountId),
+    [accounts.data, editAccountId],
+  )
   const recentFor = (kind: EntryKind) => (kind === 'income' ? recentIncome : recentExpense)
 
   const formFromTransaction = (t: Transaction): FormState => ({

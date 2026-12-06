@@ -49,7 +49,7 @@ struct SubscriptionSheet: View {
 
     // Defaults that depend on loaded lists: the first account / category of the kind.
     private var kindCategories: [Category] { app.categories.filter { $0.kind == form.kind } }
-    private var accountId: String { form.accountId.isEmpty ? (app.accounts.first?.id ?? "") : form.accountId }
+    private var accountId: String { form.accountId.isEmpty ? (app.spendingAccounts.first?.id ?? "") : form.accountId }
     private var categoryId: String { form.categoryId.isEmpty ? (kindCategories.first?.id ?? "") : form.categoryId }
     private var currency: String {
         if !form.currency.isEmpty { return form.currency }
@@ -123,7 +123,9 @@ struct SubscriptionSheet: View {
                         form.accountId = id
                         if let c = app.accounts.first(where: { $0.id == id })?.currency { form.currency = c }
                     })) {
-                        ForEach(app.accounts, id: \.id) { Text($0.name).tag($0.id) }
+                        ForEach(app.spendingAccounts.filter { $0.id != accountId } + app.accounts.filter { $0.id == accountId }, id: \.id) {
+                            Text($0.name).tag($0.id)
+                        }
                     }
                 } footer: { errorFooter(["categoryId", "accountId"]) }
 

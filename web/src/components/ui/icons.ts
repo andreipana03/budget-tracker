@@ -24,6 +24,8 @@ import { CaretUpDownIcon } from '@phosphor-icons/react/CaretUpDown'
 import { CaretDownIcon } from '@phosphor-icons/react/CaretDown'
 import { WarningCircleIcon } from '@phosphor-icons/react/WarningCircle'
 import { TrendUpIcon } from '@phosphor-icons/react/TrendUp'
+import { TrendDownIcon } from '@phosphor-icons/react/TrendDown'
+import { ChartLineUpIcon } from '@phosphor-icons/react/ChartLineUp'
 import { CheckCircleIcon } from '@phosphor-icons/react/CheckCircle'
 import { CreditCardIcon } from '@phosphor-icons/react/CreditCard'
 import { MoneyIcon } from '@phosphor-icons/react/Money'
@@ -124,6 +126,8 @@ export const ICONS = {
   'caret-down': CaretDownIcon,
   'warning-circle': WarningCircleIcon,
   'trend-up': TrendUpIcon,
+  'trend-down': TrendDownIcon,
+  'chart-line-up': ChartLineUpIcon,
   'check-circle': CheckCircleIcon,
   'credit-card': CreditCardIcon,
   'money': MoneyIcon,
