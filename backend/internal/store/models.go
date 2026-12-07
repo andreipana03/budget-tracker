@@ -21,6 +21,7 @@ const (
 	AccountTypeBank       AccountType = "bank"
 	AccountTypeCreditCard AccountType = "credit_card"
 	AccountTypeSavings    AccountType = "savings"
+	AccountTypeInvestment AccountType = "investment"
 	AccountTypeOther      AccountType = "other"
 )
 
@@ -65,6 +66,7 @@ func (e AccountType) Valid() bool {
 		AccountTypeBank,
 		AccountTypeCreditCard,
 		AccountTypeSavings,
+		AccountTypeInvestment,
 		AccountTypeOther:
 		return true
 	}
@@ -77,6 +79,7 @@ func AllAccountTypeValues() []AccountType {
 		AccountTypeBank,
 		AccountTypeCreditCard,
 		AccountTypeSavings,
+		AccountTypeInvestment,
 		AccountTypeOther,
 	}
 }
@@ -689,6 +692,7 @@ type Account struct {
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	DeletedAt           *time.Time
+	SystemKey           *string
 }
 
 type AccountBalance struct {
@@ -768,6 +772,20 @@ type HouseholdMember struct {
 	UserID      uuid.UUID
 	Role        HouseholdRole
 	JoinedAt    time.Time
+}
+
+type InvestmentValuation struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	AccountID   uuid.UUID
+	Currency    string
+	ValueMinor  int64
+	ValuedOn    time.Time
+	CreatedBy   *uuid.UUID
+	RowVersion  int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
 }
 
 type Passkey struct {

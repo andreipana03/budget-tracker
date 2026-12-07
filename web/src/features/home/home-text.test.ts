@@ -4,7 +4,7 @@ import { accountIcon } from '@/lib/account-icon'
 
 import { accountsFooter } from './home-text'
 
-const acct = (over: Partial<{ archived: boolean; includeInTotal: boolean }> = {}) => ({
+const acct = (over: Partial<{ archived: boolean; includeInTotal: boolean; systemKey: string | null }> = {}) => ({
   archived: false,
   includeInTotal: true,
   ...over,
@@ -25,6 +25,15 @@ describe('Home › Accounts footer', () => {
     expect(accountsFooter({ totalIsApproximate: true, items: [acct(), acct({ includeInTotal: false })] })).toBe(
       'Other currencies are converted at today’s BNR rate. Accounts with Include in Total off aren’t counted.',
     )
+  })
+
+  it('leaves Savings and Investments out of the note (they are listed apart)', () => {
+    expect(
+      accountsFooter({
+        totalIsApproximate: false,
+        items: [acct(), acct({ systemKey: 'savings', includeInTotal: false }), acct({ systemKey: 'investments', includeInTotal: false })],
+      }),
+    ).toBeUndefined()
   })
 
   it('ignores archived accounts that are out of the total', () => {

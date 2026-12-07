@@ -17,7 +17,8 @@ const ledgerAccountHasHistory = `-- name: LedgerAccountHasHistory :one
 SELECT (EXISTS (SELECT 1 FROM transactions t WHERE t.account_id = $1)
         OR EXISTS (SELECT 1 FROM recurring_transactions r WHERE r.account_id = $1)
         OR EXISTS (SELECT 1 FROM transfers tr
-                    WHERE tr.from_account_id = $1 OR tr.to_account_id = $1))::bool AS has_history
+                    WHERE tr.from_account_id = $1 OR tr.to_account_id = $1)
+        OR EXISTS (SELECT 1 FROM investment_valuations v WHERE v.account_id = $1))::bool AS has_history
 `
 
 // Any row at all references the account (deleted ones too: Undo can bring them back).
@@ -62,7 +63,7 @@ func (q *Queries) LedgerFindAccountHousehold(ctx context.Context, id uuid.UUID) 
 }
 
 const ledgerGetAccount = `-- name: LedgerGetAccount :one
-SELECT id, household_id, name, type, currency, opening_balance_minor, opening_balance_on, include_in_total, sort_order, archived_at, created_by, row_version, created_at, updated_at, deleted_at FROM accounts
+SELECT id, household_id, name, type, currency, opening_balance_minor, opening_balance_on, include_in_total, sort_order, archived_at, created_by, row_version, created_at, updated_at, deleted_at, system_key FROM accounts
  WHERE id = $1 AND household_id = $2 AND deleted_at IS NULL
 `
 
@@ -90,12 +91,13 @@ func (q *Queries) LedgerGetAccount(ctx context.Context, arg LedgerGetAccountPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.SystemKey,
 	)
 	return i, err
 }
 
 const ledgerGetAccountWithBalance = `-- name: LedgerGetAccountWithBalance :one
-SELECT a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at,
+SELECT a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key,
        b.balance_minor::bigint AS balance_minor,
        fx_convert_minor(b.balance_minor, a.currency, h.home_currency, $1::date)::numeric AS balance_home_minor
   FROM accounts a
@@ -137,6 +139,7 @@ func (q *Queries) LedgerGetAccountWithBalance(ctx context.Context, arg LedgerGet
 		&i.Account.CreatedAt,
 		&i.Account.UpdatedAt,
 		&i.Account.DeletedAt,
+		&i.Account.SystemKey,
 		&i.BalanceMinor,
 		&i.BalanceHomeMinor,
 	)
@@ -150,7 +153,8 @@ VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8,
         coalesce($9::int,
                  (SELECT coalesce(max(x.sort_order) + 1, 0) FROM accounts x
-                   WHERE x.household_id = $2 AND x.deleted_at IS NULL)),
+                   WHERE x.household_id = $2 AND x.deleted_at IS NULL
+                     AND x.system_key IS NULL)),
         $10)
 ON CONFLICT (id) DO NOTHING
 RETURNING id
@@ -187,9 +191,76 @@ func (q *Queries) LedgerInsertAccount(ctx context.Context, arg LedgerInsertAccou
 	return id, err
 }
 
+const ledgerInvestmentSummaries = `-- name: LedgerInvestmentSummaries :many
+SELECT a.id AS account_id,
+       (a.opening_balance_minor
+        + coalesce((SELECT sum(tr.to_amount_minor) FROM transfers tr
+                     WHERE tr.to_account_id = a.id AND tr.deleted_at IS NULL
+                       AND tr.occurred_on >= a.opening_balance_on), 0))::bigint AS invested_minor,
+       coalesce((SELECT sum(tr.from_amount_minor) FROM transfers tr
+                  WHERE tr.from_account_id = a.id AND tr.deleted_at IS NULL
+                    AND tr.occurred_on >= a.opening_balance_on), 0)::bigint AS withdrawn_minor,
+       v.value_minor AS valued_minor,
+       v.valued_on,
+       (coalesce((SELECT sum(tr.to_amount_minor) FROM transfers tr
+                   WHERE tr.to_account_id = a.id AND tr.deleted_at IS NULL
+                     AND tr.occurred_on >= a.opening_balance_on AND tr.occurred_on > v.valued_on), 0)
+        - coalesce((SELECT sum(tr.from_amount_minor) FROM transfers tr
+                     WHERE tr.from_account_id = a.id AND tr.deleted_at IS NULL
+                       AND tr.occurred_on >= a.opening_balance_on AND tr.occurred_on > v.valued_on), 0))::bigint AS flows_after_minor
+  FROM accounts a
+  -- The latest value (one per day, so at most one row has no newer one).
+  LEFT JOIN investment_valuations v
+         ON v.account_id = a.id AND v.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM investment_valuations n
+                         WHERE n.account_id = a.id AND n.deleted_at IS NULL AND n.valued_on > v.valued_on)
+ WHERE a.household_id = $1
+   AND a.type = 'investment'
+   AND a.deleted_at IS NULL
+`
+
+type LedgerInvestmentSummariesRow struct {
+	AccountID       uuid.UUID
+	InvestedMinor   int64
+	WithdrawnMinor  int64
+	ValuedMinor     *int64
+	ValuedOn        *time.Time
+	FlowsAfterMinor int64
+}
+
+// The Investments account's money in and out, kept apart (00013), and its latest recorded
+// value with the transfers dated after it. Like account_balances, only what happened on or
+// after the opening balance date counts; the opening balance is money already invested.
+func (q *Queries) LedgerInvestmentSummaries(ctx context.Context, householdID uuid.UUID) ([]LedgerInvestmentSummariesRow, error) {
+	rows, err := q.db.Query(ctx, ledgerInvestmentSummaries, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LedgerInvestmentSummariesRow
+	for rows.Next() {
+		var i LedgerInvestmentSummariesRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.InvestedMinor,
+			&i.WithdrawnMinor,
+			&i.ValuedMinor,
+			&i.ValuedOn,
+			&i.FlowsAfterMinor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ledgerListAccounts = `-- name: LedgerListAccounts :many
 
-SELECT a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at,
+SELECT a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key,
        b.balance_minor::bigint AS balance_minor,
        fx_convert_minor(b.balance_minor, a.currency, h.home_currency, $1::date)::numeric AS balance_home_minor
   FROM accounts a
@@ -240,6 +311,7 @@ func (q *Queries) LedgerListAccounts(ctx context.Context, arg LedgerListAccounts
 			&i.Account.CreatedAt,
 			&i.Account.UpdatedAt,
 			&i.Account.DeletedAt,
+			&i.Account.SystemKey,
 			&i.BalanceMinor,
 			&i.BalanceHomeMinor,
 		); err != nil {
@@ -251,6 +323,36 @@ func (q *Queries) LedgerListAccounts(ctx context.Context, arg LedgerListAccounts
 		return nil, err
 	}
 	return items, nil
+}
+
+const ledgerPullBackSystemOpening = `-- name: LedgerPullBackSystemOpening :exec
+UPDATE accounts a
+   SET opening_balance_on = $1::date
+ WHERE a.id = ANY ($2::uuid[])
+   AND a.household_id = $3
+   AND a.system_key IS NOT NULL
+   AND a.opening_balance_minor = 0
+   AND a.opening_balance_on > $1::date
+   AND a.deleted_at IS NULL
+   AND NOT EXISTS (SELECT 1 FROM transactions t
+                    WHERE t.account_id = a.id AND t.deleted_at IS NULL AND t.occurred_on < a.opening_balance_on)
+   AND NOT EXISTS (SELECT 1 FROM transfers tr
+                    WHERE (tr.from_account_id = a.id OR tr.to_account_id = a.id)
+                      AND tr.deleted_at IS NULL AND tr.occurred_on < a.opening_balance_on)
+`
+
+type LedgerPullBackSystemOpeningParams struct {
+	On          time.Time
+	Ids         []uuid.UUID
+	HouseholdID uuid.UUID
+}
+
+// A transfer dated before Savings' or Investments' opening day would otherwise be history
+// only (DB doc § 6). These two start empty, so while their opening balance is 0 and nothing
+// is hidden before that day, the opening day moves back to the transfer's day.
+func (q *Queries) LedgerPullBackSystemOpening(ctx context.Context, arg LedgerPullBackSystemOpeningParams) error {
+	_, err := q.db.Exec(ctx, ledgerPullBackSystemOpening, arg.On, arg.Ids, arg.HouseholdID)
+	return err
 }
 
 const ledgerSoftDeleteAccount = `-- name: LedgerSoftDeleteAccount :exec

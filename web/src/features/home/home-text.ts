@@ -20,10 +20,12 @@ export function perDayText(perDayMinor: number, daysLeft: number, currency: stri
  */
 export function accountsFooter(data: {
   totalIsApproximate: boolean
-  items: readonly { archived: boolean; includeInTotal: boolean }[]
+  items: readonly { archived: boolean; includeInTotal: boolean; systemKey?: string | null }[]
 }): string | undefined {
   const parts: string[] = []
   if (data.totalIsApproximate) parts.push('Other currencies are converted at today’s BNR rate.')
-  if (data.items.some((a) => !a.archived && !a.includeInTotal)) parts.push('Accounts with Include in Total off aren’t counted.')
+  // Savings and Investments are listed apart, under the Total, so they don't need the note.
+  if (data.items.some((a) => !a.archived && !a.includeInTotal && a.systemKey == null))
+    parts.push('Accounts with Include in Total off aren’t counted.')
   return parts.length ? parts.join(' ') : undefined
 }

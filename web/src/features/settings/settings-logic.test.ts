@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  accountType,
   allTimeZones,
   matchesTimeZone,
   monthStartExample,
   parseSignedAmount,
+  pickableAccountTypes,
   regionOptions,
   signedAmountInput,
   timeZoneParts,
@@ -50,5 +52,18 @@ describe('regions and time zones', () => {
     expect(matchesTimeZone('Europe/Bucharest', 'buch')).toBe(true)
     expect(matchesTimeZone('Europe/Bucharest', 'tokyo')).toBe(false)
     expect(allTimeZones(['Europe/Bucharest'])).toContain('Europe/Bucharest')
+  })
+})
+
+describe('pickableAccountTypes', () => {
+  it('leaves out Savings and Investments, which belong to the predefined accounts', () => {
+    expect(pickableAccountTypes().map((t) => t.value)).toEqual(['cash', 'bank', 'credit_card', 'other'])
+  })
+  it('keeps Savings for an older savings account', () => {
+    expect(pickableAccountTypes('savings').map((t) => t.value)).toEqual(['cash', 'bank', 'credit_card', 'savings', 'other'])
+  })
+  it('looks up labels for every type, Other for anything unknown', () => {
+    expect(accountType('investment').label).toBe('Investments')
+    expect(accountType('piggy').label).toBe('Other')
   })
 })

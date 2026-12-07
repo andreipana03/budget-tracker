@@ -75,6 +75,9 @@ final class AppModel {
     var homeCurrency: String { household?.homeCurrency ?? accountList?.homeCurrency ?? "RON" }
     /// Accounts offered in pickers (not archived).
     var accounts: [Account] { accountList?.items.filter { !$0.archived } ?? [] }
+    /// Accounts a transaction or subscription can use: Savings and Investments (`systemKey`)
+    /// take transfers only, so they're left out.
+    var spendingAccounts: [Account] { accounts.filter { $0.systemKey == nil } }
 
     // MARK: Session
 

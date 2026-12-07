@@ -187,7 +187,16 @@ function TransferSheet({ open, options, onClose }: { open: boolean; options: Tra
   const hint = (() => {
     if (!from || !form) return null
     const after = balanceAfter({ account: from, fromId: form.fromId, toId: form.toId, sendMinor, receiveMinor, original })
-    const money = (minor: number) => formatMoney(minor, from.currency, { region })
+    const money = (minor: number, approx = false) => formatMoney(minor, from.currency, { region, approx })
+    if (from.type === 'investment') {
+      // Taking money out of Investments is counted as withdrawn (what went in stays as it
+      // was), so the hint compares it with what the investments are worth, when known.
+      const value = from.investment?.valueMinor
+      if (value == null) return sendMinor === 0 ? null : `Counted as withdrawn from ${from.name}`
+      const left = value + (after - from.balanceMinor)
+      if (sendMinor === 0) return `${money(value, true)} in ${from.name}`
+      return left >= 0 ? `Leaves ${money(left, true)} in ${from.name}` : `That’s more than ${from.name} is worth (${money(value, true)})`
+    }
     if (sendMinor === 0) return `${money(after)} in ${from.name}`
     return after >= 0 ? `Leaves ${money(after)} in ${from.name}` : `This takes ${from.name} ${money(-after)} below zero`
   })()

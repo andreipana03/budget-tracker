@@ -2901,7 +2901,9 @@ public enum Operations {
     /// Replace an account's editable fields
     ///
     /// 409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-    /// change once the account has transactions or subscriptions).
+    /// change once the account has transactions, subscriptions, transfers or recorded values).
+    /// Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+    /// become one (`reserved`). The Investments opening balance (already invested) can't be negative.
     ///
     ///
     /// - Remark: HTTP `PUT /accounts/{id}`.
@@ -3060,6 +3062,8 @@ public enum Operations {
     }
     /// Delete an account, or archive it when it has history
     ///
+    /// Savings and Investments (`systemKey`) are always archived, never deleted.
+    ///
     /// - Remark: HTTP `DELETE /accounts/{id}`.
     /// - Remark: Generated from `#/paths//accounts/{id}/delete(deleteAccount)`.
     public enum DeleteAccount {
@@ -3158,6 +3162,607 @@ public enum Operations {
             /// Something went wrong; `code` says what
             ///
             /// - Remark: Generated from `#/paths//accounts/{id}/delete(deleteAccount)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// The values recorded for the Investments account, newest first
+    ///
+    /// - Remark: HTTP `GET /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)`.
+    public enum ListValuations {
+        public static let id: Swift.String = "listValuations"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/GET/path/id`.
+                public var id: Components.Parameters.Id
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Components.Parameters.Id) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.ListValuations.Input.Path
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListValuations.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListValuations.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListValuations.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ListValuations.Input.Path,
+                headers: Operations.ListValuations.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/accounts/{id}/valuations/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ValuationList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ValuationList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListValuations.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListValuations.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The recorded values
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListValuations.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListValuations.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Something went wrong; `code` says what
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Record what the investments are worth
+    ///
+    /// Only on the Investments account (422 `not_investment_account`). One value per day: recording
+    /// another one for the same day replaces it.
+    ///
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)`.
+    public enum RecordValuation {
+        public static let id: Swift.String = "recordValuation"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/path/id`.
+                public var id: Components.Parameters.Id
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                public init(id: Components.Parameters.Id) {
+                    self.id = id
+                }
+            }
+            public var path: Operations.RecordValuation.Input.Path
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RecordValuation.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RecordValuation.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RecordValuation.Input.Headers
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.RecordValuationRequest)
+            }
+            public var body: Operations.RecordValuation.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.RecordValuation.Input.Path,
+                headers: Operations.RecordValuation.Input.Headers = .init(),
+                body: Operations.RecordValuation.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/accounts/{id}/valuations/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.Valuation)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Valuation {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.RecordValuation.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.RecordValuation.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// The recorded value
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.RecordValuation.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.RecordValuation.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Something went wrong; `code` says what
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Delete a recorded value (restore it to undo)
+    ///
+    /// - Remark: HTTP `DELETE /accounts/{id}/valuations/{valuationId}`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)`.
+    public enum DeleteValuation {
+        public static let id: Swift.String = "deleteValuation"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/DELETE/path/id`.
+                public var id: Components.Parameters.Id
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/DELETE/path/valuationId`.
+                public var valuationId: Components.Parameters.ValuationId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - valuationId:
+                public init(
+                    id: Components.Parameters.Id,
+                    valuationId: Components.Parameters.ValuationId
+                ) {
+                    self.id = id
+                    self.valuationId = valuationId
+                }
+            }
+            public var path: Operations.DeleteValuation.Input.Path
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteValuation.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteValuation.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.DeleteValuation.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.DeleteValuation.Input.Path,
+                headers: Operations.DeleteValuation.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Deleted
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.DeleteValuation.Output.NoContent)
+            /// Deleted
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.DeleteValuation.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Something went wrong; `code` says what
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses._Error)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses._Error {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Undo a delete
+    ///
+    /// 409 `valuation_exists` when another value was recorded for that day since.
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations/{valuationId}/restore`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)`.
+    public enum RestoreValuation {
+        public static let id: Swift.String = "restoreValuation"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/path/id`.
+                public var id: Components.Parameters.Id
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/path/valuationId`.
+                public var valuationId: Components.Parameters.ValuationId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - id:
+                ///   - valuationId:
+                public init(
+                    id: Components.Parameters.Id,
+                    valuationId: Components.Parameters.ValuationId
+                ) {
+                    self.id = id
+                    self.valuationId = valuationId
+                }
+            }
+            public var path: Operations.RestoreValuation.Input.Path
+            /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RestoreValuation.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RestoreValuation.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RestoreValuation.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.RestoreValuation.Input.Path,
+                headers: Operations.RestoreValuation.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/accounts/{id}/valuations/{valuationId}/restore/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Valuation)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Valuation {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.RestoreValuation.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.RestoreValuation.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The restored value
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.RestoreValuation.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.RestoreValuation.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Something went wrong; `code` says what
+            ///
+            /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses._Error)
@@ -4026,6 +4631,7 @@ public enum Operations {
     /// Converts and freezes the account-currency and home-currency amounts with that day's BNR
     /// rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
     /// starting on `occurredOn` and links this transaction as its first occurrence.
+    /// Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
     /// Idempotent when the same `id` is sent again.
     ///
     ///

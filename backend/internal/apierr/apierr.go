@@ -121,6 +121,7 @@ var constraintErrors = map[string]*Error{
 	"categories_household_name_key":         Conflict("name_taken", "You already have a category with this name."),
 	"budgets_category_scope_month_key":      Conflict("budget_exists", "This category already has a budget for that month."),
 	"transactions_recurring_occurrence_key": Conflict("duplicate_occurrence", "This payment is already recorded."),
+	"investment_valuations_account_day_key": Conflict("valuation_exists", "There's already a value for that day."),
 }
 
 // FromDB turns known PostgreSQL errors into client errors. It returns nil when err is

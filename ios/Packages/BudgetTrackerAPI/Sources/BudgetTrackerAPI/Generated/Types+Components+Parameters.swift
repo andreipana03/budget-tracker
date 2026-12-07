@@ -20,6 +20,8 @@ extension Components {
     public enum Parameters {
         /// - Remark: Generated from `#/components/parameters/Id`.
         public typealias Id = Swift.String
+        /// - Remark: Generated from `#/components/parameters/ValuationId`.
+        public typealias ValuationId = Swift.String
         /// Budget month as YYYY-MM. Defaults to the household's current budget month.
         ///
         /// - Remark: Generated from `#/components/parameters/MonthQuery`.

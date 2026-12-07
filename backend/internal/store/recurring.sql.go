@@ -30,7 +30,7 @@ func (q *Queries) LedgerFindSubscriptionHousehold(ctx context.Context, id uuid.U
 }
 
 const ledgerGetSubscription = `-- name: LedgerGetSubscription :one
-SELECT r.id, r.household_id, r.kind, r.title, r.note, r.amount_minor, r.currency, r.account_id, r.account_currency, r.category_id, r.frequency, r.interval_count, r.starts_on, r.next_due_on, r.ends_on, r.is_active, r.created_by, r.row_version, r.created_at, r.updated_at, r.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at,
+SELECT r.id, r.household_id, r.kind, r.title, r.note, r.amount_minor, r.currency, r.account_id, r.account_currency, r.category_id, r.frequency, r.interval_count, r.starts_on, r.next_due_on, r.ends_on, r.is_active, r.created_by, r.row_version, r.created_at, r.updated_at, r.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at,
        fx_rate_on(r.currency, h.home_currency, $1::date)::numeric AS home_rate,
        cf.minor_units AS currency_minor_units,
        ch.minor_units AS home_minor_units
@@ -100,6 +100,7 @@ func (q *Queries) LedgerGetSubscription(ctx context.Context, arg LedgerGetSubscr
 		&i.Account.CreatedAt,
 		&i.Account.UpdatedAt,
 		&i.Account.DeletedAt,
+		&i.Account.SystemKey,
 		&i.Category.ID,
 		&i.Category.HouseholdID,
 		&i.Category.Kind,
@@ -218,7 +219,7 @@ func (q *Queries) LedgerInsertSubscription(ctx context.Context, arg LedgerInsert
 
 const ledgerListSubscriptions = `-- name: LedgerListSubscriptions :many
 
-SELECT r.id, r.household_id, r.kind, r.title, r.note, r.amount_minor, r.currency, r.account_id, r.account_currency, r.category_id, r.frequency, r.interval_count, r.starts_on, r.next_due_on, r.ends_on, r.is_active, r.created_by, r.row_version, r.created_at, r.updated_at, r.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at,
+SELECT r.id, r.household_id, r.kind, r.title, r.note, r.amount_minor, r.currency, r.account_id, r.account_currency, r.category_id, r.frequency, r.interval_count, r.starts_on, r.next_due_on, r.ends_on, r.is_active, r.created_by, r.row_version, r.created_at, r.updated_at, r.deleted_at, a.id, a.household_id, a.name, a.type, a.currency, a.opening_balance_minor, a.opening_balance_on, a.include_in_total, a.sort_order, a.archived_at, a.created_by, a.row_version, a.created_at, a.updated_at, a.deleted_at, a.system_key, c.id, c.household_id, c.kind, c.name, c.color, c.icon, c.is_fixed, c.sort_order, c.system_key, c.archived_at, c.created_by, c.row_version, c.created_at, c.updated_at, c.deleted_at,
        fx_rate_on(r.currency, h.home_currency, $1::date)::numeric AS home_rate,
        cf.minor_units AS currency_minor_units,
        ch.minor_units AS home_minor_units
@@ -299,6 +300,7 @@ func (q *Queries) LedgerListSubscriptions(ctx context.Context, arg LedgerListSub
 			&i.Account.CreatedAt,
 			&i.Account.UpdatedAt,
 			&i.Account.DeletedAt,
+			&i.Account.SystemKey,
 			&i.Category.ID,
 			&i.Category.HouseholdID,
 			&i.Category.Kind,

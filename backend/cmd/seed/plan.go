@@ -18,6 +18,9 @@ const (
 	acctING     = "ing"
 	acctCash    = "cash"
 	acctRevolut = "revolut"
+	// The predefined accounts every household gets (migration 00013), by system_key.
+	acctSavings = "savings"
+	acctInvest  = "investments"
 )
 
 // Category system keys (migration 00006).
@@ -449,6 +452,23 @@ func (g *generator) month(m budget.Month, i int) {
 	if i%2 == 0 && !current {
 		g.p.transfers = append(g.p.transfers, transfer{from: acctING, to: acctRevolut, amount: 30000,
 			day: day(10 + g.rng.IntN(5)), hour: 20, note: "Top-up"})
+	}
+
+	// Savings and Investments move only through transfers: 200 lei put aside after the
+	// scholarship, an ETF purchase every other month, and one sale. Fixed days (no rng),
+	// so the rest of the story stays the same. Totals: Savings 1.000 lei; Investments
+	// 600 in, 150 out (seed.go records its value).
+	if !current {
+		g.p.transfers = append(g.p.transfers, transfer{from: acctING, to: acctSavings, amount: 20000,
+			day: day(17), hour: 10, note: "Monthly saving"})
+		if i%2 == 1 {
+			g.p.transfers = append(g.p.transfers, transfer{from: acctING, to: acctInvest, amount: 30000,
+				day: day(18), hour: 11, note: "ETF"})
+		}
+		if i == 3 {
+			g.p.transfers = append(g.p.transfers, transfer{from: acctInvest, to: acctING, amount: 15000,
+				day: day(25), hour: 12, note: "Sold some shares"})
+		}
 	}
 }
 

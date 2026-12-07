@@ -88,6 +88,13 @@ func ledgerResolveTransfer(ctx context.Context, q *store.Queries, h householdInf
 	if err := ledgerErrs(errs); err != nil {
 		return res, err
 	}
+	// Savings and Investments start empty: an earlier transfer moves their opening day back
+	// so it counts (DB doc § 6), instead of becoming history only.
+	if err := q.LedgerPullBackSystemOpening(ctx, store.LedgerPullBackSystemOpeningParams{
+		On: in.OccurredOn, Ids: []uuid.UUID{res.From.ID, res.To.ID}, HouseholdID: h.ID,
+	}); err != nil {
+		return res, fmt.Errorf("move opening day: %w", err)
+	}
 
 	switch {
 	case res.From.Currency == res.To.Currency:

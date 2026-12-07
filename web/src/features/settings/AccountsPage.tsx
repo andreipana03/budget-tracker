@@ -4,14 +4,16 @@ import { Screen, ToolbarButton, ToolbarGroup } from '@/app/Screen'
 import { useTransferSheet } from '@/app/transfer-sheet'
 import { EmptyState, GlassButton, InlineError, List, Money, Row, Section, SkeletonRows } from '@/components/ui'
 import { useAccounts, useHousehold, type Account } from '@/lib/api/queries'
+import { shownAmount, splitAccounts } from '@/lib/system-accounts'
 
 import { AccountSheet } from './AccountSheet'
 import { AccountTile } from './parts'
 import { accountType, SETTINGS_COLUMN } from './settings-logic'
 
 /**
- * Accounts (/settings/accounts): balances, ≈ total, archived ones apart; add/edit in a
- * sheet. "Transfer" (⇄ in the compact top bar, a toolbar button on desktop) moves money
+ * Accounts (/settings/accounts): everyday accounts with the ≈ total, then Savings and
+ * Investments (predefined, transfers only), archived ones apart; add/edit in a sheet.
+ * "Transfer" (⇄ in the compact top bar, a toolbar button on desktop) moves money
  * between them in the Transfer sheet.
  */
 export function AccountsPage() {
@@ -25,10 +27,12 @@ export function AccountsPage() {
   const data = accounts.data
   const active = data?.items.filter((a) => !a.archived) ?? []
   const archived = data?.items.filter((a) => a.archived) ?? []
+  const { everyday, stash } = splitAccounts(data?.items ?? [])
 
   const row = (a: Account) => {
     const type = accountType(a.type)
     const foreign = data && a.currency !== data.homeCurrency
+    const shown = shownAmount(a)
     const notes = [type.label, a.currency, a.includeInTotal ? null : 'Not in total'].filter(Boolean).join(' · ')
     return (
       <Row
@@ -36,7 +40,7 @@ export function AccountsPage() {
         leading={<AccountTile icon={type.icon} size={40} />}
         title={a.name}
         subtitle={notes}
-        trailing={<Money minor={a.balanceMinor} currency={a.currency} />}
+        trailing={<Money minor={shown.minor} currency={a.currency} approx={shown.approx} />}
         trailingSub={
           foreign && a.balanceHomeMinor !== null && data ? (
             <Money minor={a.balanceHomeMinor} currency={data.homeCurrency} approx />
@@ -91,7 +95,7 @@ export function AccountsPage() {
           <>
             <Section
               footer={
-                data && active.length > 0 ? (
+                data && everyday.length > 0 ? (
                   <>
                     Total <Money minor={data.totalHomeMinor} currency={data.homeCurrency} approx={data.totalIsApproximate} />
                     {data.totalIsApproximate ? ', with other currencies converted at today’s BNR rate' : ''}. Accounts with
@@ -100,8 +104,22 @@ export function AccountsPage() {
                 ) : undefined
               }
             >
-              {active.length > 0 ? <List>{active.map(row)}</List> : <p className="m-0 px-4 text-subhead text-label-2">Every account is archived.</p>}
+              {everyday.length > 0 ? (
+                <List>{everyday.map(row)}</List>
+              ) : (
+                <p className="m-0 px-4 text-subhead text-label-2">
+                  {active.length > 0 ? 'Add the accounts you spend from: cash, a bank card.' : 'Every account is archived.'}
+                </p>
+              )}
             </Section>
+            {stash.length > 0 && (
+              <Section
+                title="Savings & Investments"
+                footer="Money moves in and out of these with Transfer. Investments keeps what you put in and what you take out apart."
+              >
+                <List>{stash.map(row)}</List>
+              </Section>
+            )}
             {archived.length > 0 && (
               <Section title="Archived" footer="Archived accounts keep their history but aren’t offered when you add a transaction.">
                 <List>{archived.map(row)}</List>

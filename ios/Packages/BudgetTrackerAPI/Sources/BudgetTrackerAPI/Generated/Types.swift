@@ -172,7 +172,9 @@ public protocol APIProtocol: Sendable {
     /// Replace an account's editable fields
     ///
     /// 409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-    /// change once the account has transactions or subscriptions).
+    /// change once the account has transactions, subscriptions, transfers or recorded values).
+    /// Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+    /// become one (`reserved`). The Investments opening balance (already invested) can't be negative.
     ///
     ///
     /// - Remark: HTTP `PUT /accounts/{id}`.
@@ -180,9 +182,37 @@ public protocol APIProtocol: Sendable {
     func updateAccount(_ input: Operations.UpdateAccount.Input) async throws -> Operations.UpdateAccount.Output
     /// Delete an account, or archive it when it has history
     ///
+    /// Savings and Investments (`systemKey`) are always archived, never deleted.
+    ///
     /// - Remark: HTTP `DELETE /accounts/{id}`.
     /// - Remark: Generated from `#/paths//accounts/{id}/delete(deleteAccount)`.
     func deleteAccount(_ input: Operations.DeleteAccount.Input) async throws -> Operations.DeleteAccount.Output
+    /// The values recorded for the Investments account, newest first
+    ///
+    /// - Remark: HTTP `GET /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)`.
+    func listValuations(_ input: Operations.ListValuations.Input) async throws -> Operations.ListValuations.Output
+    /// Record what the investments are worth
+    ///
+    /// Only on the Investments account (422 `not_investment_account`). One value per day: recording
+    /// another one for the same day replaces it.
+    ///
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)`.
+    func recordValuation(_ input: Operations.RecordValuation.Input) async throws -> Operations.RecordValuation.Output
+    /// Delete a recorded value (restore it to undo)
+    ///
+    /// - Remark: HTTP `DELETE /accounts/{id}/valuations/{valuationId}`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)`.
+    func deleteValuation(_ input: Operations.DeleteValuation.Input) async throws -> Operations.DeleteValuation.Output
+    /// Undo a delete
+    ///
+    /// 409 `valuation_exists` when another value was recorded for that day since.
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations/{valuationId}/restore`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)`.
+    func restoreValuation(_ input: Operations.RestoreValuation.Input) async throws -> Operations.RestoreValuation.Output
     /// Expense and income categories, in sort order
     ///
     /// - Remark: HTTP `GET /categories`.
@@ -222,6 +252,7 @@ public protocol APIProtocol: Sendable {
     /// Converts and freezes the account-currency and home-currency amounts with that day's BNR
     /// rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
     /// starting on `occurredOn` and links this transaction as its first occurrence.
+    /// Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
     /// Idempotent when the same `id` is sent again.
     ///
     ///
@@ -645,7 +676,9 @@ extension APIProtocol {
     /// Replace an account's editable fields
     ///
     /// 409 `version_conflict`, 409 `name_taken`, 409 `account_currency_locked` (currency can't
-    /// change once the account has transactions or subscriptions).
+    /// change once the account has transactions, subscriptions, transfers or recorded values).
+    /// Savings and Investments keep their type (422 field `type`: `locked`); no other account can
+    /// become one (`reserved`). The Investments opening balance (already invested) can't be negative.
     ///
     ///
     /// - Remark: HTTP `PUT /accounts/{id}`.
@@ -663,6 +696,8 @@ extension APIProtocol {
     }
     /// Delete an account, or archive it when it has history
     ///
+    /// Savings and Investments (`systemKey`) are always archived, never deleted.
+    ///
     /// - Remark: HTTP `DELETE /accounts/{id}`.
     /// - Remark: Generated from `#/paths//accounts/{id}/delete(deleteAccount)`.
     public func deleteAccount(
@@ -670,6 +705,66 @@ extension APIProtocol {
         headers: Operations.DeleteAccount.Input.Headers = .init()
     ) async throws -> Operations.DeleteAccount.Output {
         try await deleteAccount(Operations.DeleteAccount.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// The values recorded for the Investments account, newest first
+    ///
+    /// - Remark: HTTP `GET /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/get(listValuations)`.
+    public func listValuations(
+        path: Operations.ListValuations.Input.Path,
+        headers: Operations.ListValuations.Input.Headers = .init()
+    ) async throws -> Operations.ListValuations.Output {
+        try await listValuations(Operations.ListValuations.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Record what the investments are worth
+    ///
+    /// Only on the Investments account (422 `not_investment_account`). One value per day: recording
+    /// another one for the same day replaces it.
+    ///
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/post(recordValuation)`.
+    public func recordValuation(
+        path: Operations.RecordValuation.Input.Path,
+        headers: Operations.RecordValuation.Input.Headers = .init(),
+        body: Operations.RecordValuation.Input.Body
+    ) async throws -> Operations.RecordValuation.Output {
+        try await recordValuation(Operations.RecordValuation.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Delete a recorded value (restore it to undo)
+    ///
+    /// - Remark: HTTP `DELETE /accounts/{id}/valuations/{valuationId}`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/delete(deleteValuation)`.
+    public func deleteValuation(
+        path: Operations.DeleteValuation.Input.Path,
+        headers: Operations.DeleteValuation.Input.Headers = .init()
+    ) async throws -> Operations.DeleteValuation.Output {
+        try await deleteValuation(Operations.DeleteValuation.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Undo a delete
+    ///
+    /// 409 `valuation_exists` when another value was recorded for that day since.
+    ///
+    /// - Remark: HTTP `POST /accounts/{id}/valuations/{valuationId}/restore`.
+    /// - Remark: Generated from `#/paths//accounts/{id}/valuations/{valuationId}/restore/post(restoreValuation)`.
+    public func restoreValuation(
+        path: Operations.RestoreValuation.Input.Path,
+        headers: Operations.RestoreValuation.Input.Headers = .init()
+    ) async throws -> Operations.RestoreValuation.Output {
+        try await restoreValuation(Operations.RestoreValuation.Input(
             path: path,
             headers: headers
         ))
@@ -755,6 +850,7 @@ extension APIProtocol {
     /// Converts and freezes the account-currency and home-currency amounts with that day's BNR
     /// rate (422 `fx_rate_unavailable` if missing). With `repeat`, also creates a subscription
     /// starting on `occurredOn` and links this transaction as its first occurrence.
+    /// Savings and Investments take transfers only (422 field `accountId`: `transfers_only`).
     /// Idempotent when the same `id` is sent again.
     ///
     ///

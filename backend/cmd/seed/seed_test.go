@@ -199,16 +199,18 @@ func TestSeed(t *testing.T) {
 		t.Errorf("history: %d months (want 6), %d outside Oct 2030 – today, %d with wrong frozen amounts", months, future, badFreeze)
 	}
 
-	// Balances near ING ≈ 2.100 lei, Cash ≈ 180 lei, Revolut ≈ 300 €, all openings ≥ 0.
-	want := map[string][2]int64{"ING Card": {200000, 220000}, "Cash": {15000, 21000}, "Revolut": {27000, 33000}}
+	// Balances near ING ≈ 2.100 lei, Cash ≈ 180 lei, Revolut ≈ 300 €, all openings ≥ 0;
+	// Savings exactly 1.000 lei and Investments 450 lei still in (600 in, 150 out).
+	want := map[string][2]int64{"ING Card": {200000, 220000}, "Cash": {15000, 21000}, "Revolut": {27000, 33000},
+		"Savings": {100000, 100000}, "Investments": {45000, 45000}}
 	for _, b := range s.Balances {
 		r, ok := want[b.Name]
 		if !ok || b.BalanceMinor < r[0] || b.BalanceMinor > r[1] || b.OpeningBalanceMinor < 0 {
 			t.Errorf("account %s: balance %d (opening %d)", b.Name, b.BalanceMinor, b.OpeningBalanceMinor)
 		}
 	}
-	if len(s.Balances) != 3 {
-		t.Errorf("accounts: %d, want 3", len(s.Balances))
+	if len(s.Balances) != 5 {
+		t.Errorf("accounts: %d, want 5", len(s.Balances))
 	}
 
 	// Running it again gives the same data.

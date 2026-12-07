@@ -127,10 +127,10 @@ final class AddModel {
         } else {
             ofKind.first?.id
         }
-        let accountId: String? = if let last, app.accounts.contains(where: { $0.id == last.account.id }) {
+        let accountId: String? = if let last, app.spendingAccounts.contains(where: { $0.id == last.account.id }) {
             last.account.id
         } else {
-            app.accounts.first?.id
+            app.spendingAccounts.first?.id
         }
         return (categoryId, accountId)
     }

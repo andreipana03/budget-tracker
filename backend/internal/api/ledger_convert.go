@@ -63,6 +63,7 @@ func ledgerAccount(a store.Account, balanceMinor int64, balanceHome pgtype.Numer
 		IncludeInTotal:      a.IncludeInTotal,
 		SortOrder:           int(a.SortOrder),
 		Archived:            a.ArchivedAt != nil,
+		SystemKey:           a.SystemKey,
 		BalanceMinor:        balanceMinor,
 		BalanceHomeMinor:    ledgerNumericInt64(balanceHome),
 		RowVersion:          a.RowVersion,

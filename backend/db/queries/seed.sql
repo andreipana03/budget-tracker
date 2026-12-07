@@ -17,6 +17,12 @@ VALUES (sqlc.arg(household_id), sqlc.arg(name), sqlc.arg(type), sqlc.arg(currenc
         sqlc.arg(opening_balance_on), sqlc.arg(sort_order), sqlc.arg(created_by))
 RETURNING id;
 
+-- name: SeedSystemAccounts :many
+-- Savings and Investments (created with the household) open with the history.
+UPDATE accounts SET opening_balance_on = sqlc.arg(opening_balance_on)
+ WHERE household_id = sqlc.arg(household_id) AND system_key IS NOT NULL
+RETURNING id, system_key;
+
 -- name: SeedSetOpeningBalance :exec
 UPDATE accounts SET opening_balance_minor = sqlc.arg(opening_balance_minor) WHERE id = sqlc.arg(id);
 

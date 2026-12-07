@@ -10,11 +10,21 @@ export const ACCOUNT_TYPES: readonly { value: AccountType; label: string; icon: 
   { value: 'bank', label: 'Bank', icon: 'bank' },
   { value: 'credit_card', label: 'Credit Card', icon: 'credit-card' },
   { value: 'savings', label: 'Savings', icon: 'piggy-bank' },
+  { value: 'investment', label: 'Investments', icon: 'chart-line-up' },
   { value: 'other', label: 'Other', icon: 'wallet' },
 ]
 
 export function accountType(value: string) {
-  return ACCOUNT_TYPES.find((t) => t.value === value) ?? ACCOUNT_TYPES[4]
+  return ACCOUNT_TYPES.find((t) => t.value === value) ?? ACCOUNT_TYPES[ACCOUNT_TYPES.length - 1]
+}
+
+/**
+ * Types offered in the account editor. Savings and Investments belong to the two
+ * predefined accounts, so they're left out, except Savings for an older savings
+ * account that already has it.
+ */
+export function pickableAccountTypes(current?: AccountType) {
+  return ACCOUNT_TYPES.filter((t) => t.value !== 'investment' && (t.value !== 'savings' || current === 'savings'))
 }
 
 const MONTH_SHORT = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' })

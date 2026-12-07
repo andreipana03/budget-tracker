@@ -23,6 +23,7 @@ const (
 	AccountTypeBank       AccountType = "bank"
 	AccountTypeCash       AccountType = "cash"
 	AccountTypeCreditCard AccountType = "credit_card"
+	AccountTypeInvestment AccountType = "investment"
 	AccountTypeOther      AccountType = "other"
 	AccountTypeSavings    AccountType = "savings"
 )
@@ -35,6 +36,8 @@ func (e AccountType) Valid() bool {
 	case AccountTypeCash:
 		return true
 	case AccountTypeCreditCard:
+		return true
+	case AccountTypeInvestment:
 		return true
 	case AccountTypeOther:
 		return true
@@ -370,7 +373,8 @@ type Account struct {
 	// BalanceHomeMinor ≈ the balance in the home currency at today's rate; null if no rate.
 	BalanceHomeMinor *int64 `json:"balanceHomeMinor"`
 
-	// BalanceMinor Current balance in the account's currency (may be negative).
+	// BalanceMinor Current balance in the account's currency (may be negative). For Investments: what's
+	// still in, invested − withdrawn.
 	BalanceMinor int64     `json:"balanceMinor"`
 	CreatedAt    time.Time `json:"createdAt"`
 
@@ -378,15 +382,28 @@ type Account struct {
 	Currency       CurrencyCode       `json:"currency"`
 	Id             openapi_types.UUID `json:"id"`
 	IncludeInTotal bool               `json:"includeInTotal"`
-	Name           string             `json:"name"`
+
+	// Investment Only on the Investments account. All amounts are in the account's currency. Money going in
+	// (transfers to it, plus the opening balance) and coming out (transfers from it) are kept apart.
+	Investment *InvestmentSummary `json:"investment,omitempty"`
+	Name       string             `json:"name"`
 
 	// OpeningBalanceMinor Balance on openingBalanceOn (may be negative for a credit card).
 	OpeningBalanceMinor int64              `json:"openingBalanceMinor"`
 	OpeningBalanceOn    openapi_types.Date `json:"openingBalanceOn"`
 	RowVersion          int64              `json:"rowVersion"`
 	SortOrder           int                `json:"sortOrder"`
-	Type                AccountType        `json:"type"`
-	UpdatedAt           time.Time          `json:"updatedAt"`
+
+	// SystemKey `savings` or `investments` on the two accounts every household gets; null on accounts
+	// people add. These two take only transfers (no transactions or subscriptions), keep their
+	// type, and are archived instead of deleted.
+	SystemKey *string `json:"systemKey"`
+
+	// Type `investment` belongs to the predefined Investments account only. `savings` and `investment`
+	// can't be picked when adding an account or given to another one: each household has exactly
+	// one Savings and one Investments account (`systemKey`).
+	Type      AccountType `json:"type"`
+	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
 // AccountList defines model for AccountList.
@@ -408,10 +425,16 @@ type AccountRef struct {
 	Currency CurrencyCode       `json:"currency"`
 	Id       openapi_types.UUID `json:"id"`
 	Name     string             `json:"name"`
-	Type     AccountType        `json:"type"`
+
+	// Type `investment` belongs to the predefined Investments account only. `savings` and `investment`
+	// can't be picked when adding an account or given to another one: each household has exactly
+	// one Savings and one Investments account (`systemKey`).
+	Type AccountType `json:"type"`
 }
 
-// AccountType defines model for AccountType.
+// AccountType `investment` belongs to the predefined Investments account only. `savings` and `investment`
+// can't be picked when adding an account or given to another one: each household has exactly
+// one Savings and one Investments account (`systemKey`).
 type AccountType string
 
 // AuthProvider defines model for AuthProvider.
@@ -623,7 +646,11 @@ type CreateAccountRequest struct {
 	// OpeningBalanceOn Defaults to the household's today.
 	OpeningBalanceOn *openapi_types.Date `json:"openingBalanceOn,omitempty"`
 	SortOrder        *int                `json:"sortOrder,omitempty"`
-	Type             AccountType         `json:"type"`
+
+	// Type `investment` belongs to the predefined Investments account only. `savings` and `investment`
+	// can't be picked when adding an account or given to another one: each household has exactly
+	// one Savings and one Investments account (`systemKey`).
+	Type AccountType `json:"type"`
 }
 
 // CreateCategoryRequest defines model for CreateCategoryRequest.
@@ -737,7 +764,9 @@ type Error struct {
 	// google_email_unverified, google_not_configured, identity_conflict, already_verified.
 	// Data: not_found, version_conflict, id_taken, email_taken, username_taken, name_taken,
 	// budget_exists, duplicate_occurrence, invalid_reference, not_pending,
-	// account_currency_locked, home_currency_locked, fx_rate_unavailable.
+	// account_currency_locked, home_currency_locked, fx_rate_unavailable, not_investment_account,
+	// valuation_exists. Field codes on Savings and Investments: `transfers_only` (accountId of a
+	// transaction or subscription), `reserved` and `locked` (account type), `negative`.
 	// Server: internal, not_implemented.
 	Code   string        `json:"code"`
 	Fields *[]FieldError `json:"fields,omitempty"`
@@ -906,6 +935,32 @@ type InsightsHeadline struct {
 // InsightsPeriod week = 7 daily bars (Mon–Sun); month = daily bars of the budget month; six_months / year = monthly bars.
 type InsightsPeriod string
 
+// InvestmentSummary Only on the Investments account. All amounts are in the account's currency. Money going in
+// (transfers to it, plus the opening balance) and coming out (transfers from it) are kept apart.
+type InvestmentSummary struct {
+	// GainBasisPoints gainMinor / investedMinor in hundredths of a percent (1234 = 12.34 %), rounded. Null without a value or when nothing was invested.
+	GainBasisPoints *int64 `json:"gainBasisPoints"`
+
+	// GainMinor valueMinor + withdrawnMinor − investedMinor (negative for a loss). Null without a value.
+	GainMinor *int64 `json:"gainMinor"`
+
+	// InvestedMinor Opening balance (already invested) + every transfer in.
+	InvestedMinor int64 `json:"investedMinor"`
+
+	// ValueMinor ≈ the value now: the latest recorded value + transfers in − transfers out dated after it.
+	// Null without a recorded value.
+	ValueMinor *int64 `json:"valueMinor"`
+
+	// ValuedMinor The latest value people recorded; null until they record one.
+	ValuedMinor *int64 `json:"valuedMinor"`
+
+	// ValuedOn The day of that value.
+	ValuedOn *openapi_types.Date `json:"valuedOn"`
+
+	// WithdrawnMinor Every transfer out.
+	WithdrawnMinor int64 `json:"withdrawnMinor"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	DeviceName *string `json:"deviceName,omitempty"`
@@ -963,6 +1018,15 @@ type PaceSegment struct {
 
 // Platform defines model for Platform.
 type Platform string
+
+// RecordValuationRequest defines model for RecordValuationRequest.
+type RecordValuationRequest struct {
+	// ValueMinor In the account's currency.
+	ValueMinor int64 `json:"valueMinor"`
+
+	// ValuedOn Defaults to the household's today. Can't be in the future.
+	ValuedOn *openapi_types.Date `json:"valuedOn,omitempty"`
+}
 
 // RefreshRequest defines model for RefreshRequest.
 type RefreshRequest struct {
@@ -1183,7 +1247,11 @@ type UpdateAccountRequest struct {
 	OpeningBalanceOn    openapi_types.Date `json:"openingBalanceOn"`
 	RowVersion          int64              `json:"rowVersion"`
 	SortOrder           int                `json:"sortOrder"`
-	Type                AccountType        `json:"type"`
+
+	// Type `investment` belongs to the predefined Investments account only. `savings` and `investment`
+	// can't be picked when adding an account or given to another one: each household has exactly
+	// one Savings and one Investments account (`systemKey`).
+	Type AccountType `json:"type"`
 }
 
 // UpdateCategoryRequest defines model for UpdateCategoryRequest.
@@ -1291,6 +1359,21 @@ type UsernameAvailability struct {
 // UsernameAvailabilityReason defines model for UsernameAvailability.Reason.
 type UsernameAvailabilityReason string
 
+// Valuation What the Investments account was worth at the end of a day.
+type Valuation struct {
+	CreatedAt  time.Time          `json:"createdAt"`
+	Id         openapi_types.UUID `json:"id"`
+	RowVersion int64              `json:"rowVersion"`
+	ValueMinor int64              `json:"valueMinor"`
+	ValuedOn   openapi_types.Date `json:"valuedOn"`
+}
+
+// ValuationList defines model for ValuationList.
+type ValuationList struct {
+	// Items Newest day first.
+	Items []Valuation `json:"items"`
+}
+
 // Id defines model for Id.
 type Id = openapi_types.UUID
 
@@ -1298,6 +1381,9 @@ type Id = openapi_types.UUID
 //
 // Example: 2026-11
 type MonthQuery = Month
+
+// ValuationId defines model for ValuationId.
+type ValuationId = openapi_types.UUID
 
 // ListAccountsParams defines parameters for ListAccounts.
 type ListAccountsParams struct {
@@ -1381,6 +1467,9 @@ type CreateAccountJSONRequestBody = CreateAccountRequest
 // UpdateAccountJSONRequestBody defines body for UpdateAccount for application/json ContentType.
 type UpdateAccountJSONRequestBody = UpdateAccountRequest
 
+// RecordValuationJSONRequestBody defines body for RecordValuation for application/json ContentType.
+type RecordValuationJSONRequestBody = RecordValuationRequest
+
 // RequestPasswordResetJSONRequestBody defines body for RequestPasswordReset for application/json ContentType.
 type RequestPasswordResetJSONRequestBody = ForgotPasswordRequest
 
@@ -1458,6 +1547,18 @@ type ServerInterface interface {
 	// UpdateAccount Replace an account's editable fields
 	// (PUT /accounts/{id})
 	UpdateAccount(w http.ResponseWriter, r *http.Request, id Id)
+	// ListValuations The values recorded for the Investments account, newest first
+	// (GET /accounts/{id}/valuations)
+	ListValuations(w http.ResponseWriter, r *http.Request, id Id)
+	// RecordValuation Record what the investments are worth
+	// (POST /accounts/{id}/valuations)
+	RecordValuation(w http.ResponseWriter, r *http.Request, id Id)
+	// DeleteValuation Delete a recorded value (restore it to undo)
+	// (DELETE /accounts/{id}/valuations/{valuationId})
+	DeleteValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId)
+	// RestoreValuation Undo a delete
+	// (POST /accounts/{id}/valuations/{valuationId}/restore)
+	RestoreValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId)
 	// RequestPasswordReset Email a password reset link
 	// (POST /auth/forgot-password)
 	RequestPasswordReset(w http.ResponseWriter, r *http.Request)
@@ -1620,6 +1721,30 @@ func (_ Unimplemented) DeleteAccount(w http.ResponseWriter, r *http.Request, id 
 // UpdateAccount Replace an account's editable fields
 // (PUT /accounts/{id})
 func (_ Unimplemented) UpdateAccount(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListValuations The values recorded for the Investments account, newest first
+// (GET /accounts/{id}/valuations)
+func (_ Unimplemented) ListValuations(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RecordValuation Record what the investments are worth
+// (POST /accounts/{id}/valuations)
+func (_ Unimplemented) RecordValuation(w http.ResponseWriter, r *http.Request, id Id) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteValuation Delete a recorded value (restore it to undo)
+// (DELETE /accounts/{id}/valuations/{valuationId})
+func (_ Unimplemented) DeleteValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RestoreValuation Undo a delete
+// (POST /accounts/{id}/valuations/{valuationId}/restore)
+func (_ Unimplemented) RestoreValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1992,6 +2117,128 @@ func (siw *ServerInterfaceWrapper) UpdateAccount(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateAccount(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListValuations operation middleware
+func (siw *ServerInterfaceWrapper) ListValuations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListValuations(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecordValuation operation middleware
+func (siw *ServerInterfaceWrapper) RecordValuation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecordValuation(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteValuation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteValuation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "valuationId" -------------
+	var valuationId ValuationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "valuationId", chi.URLParam(r, "valuationId"), &valuationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "valuationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteValuation(w, r, id, valuationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreValuation operation middleware
+func (siw *ServerInterfaceWrapper) RestoreValuation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "valuationId" -------------
+	var valuationId ValuationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "valuationId", chi.URLParam(r, "valuationId"), &valuationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "valuationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreValuation(w, r, id, valuationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3297,6 +3544,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/accounts/{id}", wrapper.UpdateAccount)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/accounts/{id}/valuations", wrapper.ListValuations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/accounts/{id}/valuations", wrapper.RecordValuation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/accounts/{id}/valuations/{valuationId}", wrapper.DeleteValuation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/accounts/{id}/valuations/{valuationId}/restore", wrapper.RestoreValuation)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/categories", wrapper.ListCategories)
 	})
 	r.Group(func(r chi.Router) {
@@ -3526,6 +3785,159 @@ type UpdateAccountdefaultJSONResponse struct {
 }
 
 func (response UpdateAccountdefaultJSONResponse) VisitUpdateAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListValuationsRequestObject struct {
+	Id Id `json:"id"`
+}
+
+type ListValuationsResponseObject interface {
+	VisitListValuationsResponse(w http.ResponseWriter) error
+}
+
+type ListValuations200JSONResponse ValuationList
+
+func (response ListValuations200JSONResponse) VisitListValuationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListValuationsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListValuationsdefaultJSONResponse) VisitListValuationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordValuationRequestObject struct {
+	Id   Id `json:"id"`
+	Body *RecordValuationJSONRequestBody
+}
+
+type RecordValuationResponseObject interface {
+	VisitRecordValuationResponse(w http.ResponseWriter) error
+}
+
+type RecordValuation201JSONResponse Valuation
+
+func (response RecordValuation201JSONResponse) VisitRecordValuationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordValuationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RecordValuationdefaultJSONResponse) VisitRecordValuationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteValuationRequestObject struct {
+	Id          Id          `json:"id"`
+	ValuationId ValuationId `json:"valuationId"`
+}
+
+type DeleteValuationResponseObject interface {
+	VisitDeleteValuationResponse(w http.ResponseWriter) error
+}
+
+type DeleteValuation204Response struct {
+}
+
+func (response DeleteValuation204Response) VisitDeleteValuationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteValuationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteValuationdefaultJSONResponse) VisitDeleteValuationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreValuationRequestObject struct {
+	Id          Id          `json:"id"`
+	ValuationId ValuationId `json:"valuationId"`
+}
+
+type RestoreValuationResponseObject interface {
+	VisitRestoreValuationResponse(w http.ResponseWriter) error
+}
+
+type RestoreValuation200JSONResponse Valuation
+
+func (response RestoreValuation200JSONResponse) VisitRestoreValuationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreValuationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RestoreValuationdefaultJSONResponse) VisitRestoreValuationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5240,6 +5652,18 @@ type StrictServerInterface interface {
 	// UpdateAccount Replace an account's editable fields
 	// (PUT /accounts/{id})
 	UpdateAccount(ctx context.Context, request UpdateAccountRequestObject) (UpdateAccountResponseObject, error)
+	// ListValuations The values recorded for the Investments account, newest first
+	// (GET /accounts/{id}/valuations)
+	ListValuations(ctx context.Context, request ListValuationsRequestObject) (ListValuationsResponseObject, error)
+	// RecordValuation Record what the investments are worth
+	// (POST /accounts/{id}/valuations)
+	RecordValuation(ctx context.Context, request RecordValuationRequestObject) (RecordValuationResponseObject, error)
+	// DeleteValuation Delete a recorded value (restore it to undo)
+	// (DELETE /accounts/{id}/valuations/{valuationId})
+	DeleteValuation(ctx context.Context, request DeleteValuationRequestObject) (DeleteValuationResponseObject, error)
+	// RestoreValuation Undo a delete
+	// (POST /accounts/{id}/valuations/{valuationId}/restore)
+	RestoreValuation(ctx context.Context, request RestoreValuationRequestObject) (RestoreValuationResponseObject, error)
 	// RequestPasswordReset Email a password reset link
 	// (POST /auth/forgot-password)
 	RequestPasswordReset(ctx context.Context, request RequestPasswordResetRequestObject) (RequestPasswordResetResponseObject, error)
@@ -5525,6 +5949,119 @@ func (sh *strictHandler) UpdateAccount(w http.ResponseWriter, r *http.Request, i
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateAccountResponseObject); ok {
 		if err := validResponse.VisitUpdateAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListValuations operation middleware
+func (sh *strictHandler) ListValuations(w http.ResponseWriter, r *http.Request, id Id) {
+	var request ListValuationsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListValuations(ctx, request.(ListValuationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListValuations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListValuationsResponseObject); ok {
+		if err := validResponse.VisitListValuationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RecordValuation operation middleware
+func (sh *strictHandler) RecordValuation(w http.ResponseWriter, r *http.Request, id Id) {
+	var request RecordValuationRequestObject
+
+	request.Id = id
+
+	var body RecordValuationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RecordValuation(ctx, request.(RecordValuationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecordValuation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecordValuationResponseObject); ok {
+		if err := validResponse.VisitRecordValuationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteValuation operation middleware
+func (sh *strictHandler) DeleteValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId) {
+	var request DeleteValuationRequestObject
+
+	request.Id = id
+	request.ValuationId = valuationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteValuation(ctx, request.(DeleteValuationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteValuation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteValuationResponseObject); ok {
+		if err := validResponse.VisitDeleteValuationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreValuation operation middleware
+func (sh *strictHandler) RestoreValuation(w http.ResponseWriter, r *http.Request, id Id, valuationId ValuationId) {
+	var request RestoreValuationRequestObject
+
+	request.Id = id
+	request.ValuationId = valuationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreValuation(ctx, request.(RestoreValuationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreValuation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreValuationResponseObject); ok {
+		if err := validResponse.VisitRestoreValuationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
